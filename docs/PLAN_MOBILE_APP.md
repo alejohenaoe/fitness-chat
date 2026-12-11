@@ -1,0 +1,180 @@
+# FitnessChat Mobile — Phased Implementation Plan
+
+> Status: **Fase 0 completada** (2026-12-11) — Fase 1 en progreso (Claude Cowork)
+> Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
+> Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
+
+---
+
+## The rule every phase follows
+
+Each phase opens with an **analysis gate** and closes with a **verification gate**. No code changes happen between them until approval.
+
+### Analysis gate (before any change)
+
+1. **Re-read the code this phase will touch**, plus everything the previous phase changed (git diff since the last `phase-N-done` tag). Each phase can change how the next one should be understood.
+2. **Find who depends on it.** For each file in scope: who calls it? (web app, mobile app, Django admin, deploy scripts, AI pipeline).
+3. **Write a scope list:** what's in, what's out, and which files are allowed to change.
+4. **List the side-effect risks** and how each one will be caught (a test, a manual check, a diff of API responses).
+5. **Adjust the later phases** if the code shows something the plan didn't expect.
+6. **Approval.** Then implementation starts.
+
+### Verification gate (before moving on)
+
+- The regression tests pass.
+- The web app still works (build plus a quick smoke test).
+- A short phase report: what changed, what was checked, any surprises.
+- Commit and tag `phase-N-done`, only with explicit approval.
+
+---
+
+## Phase 0: Baseline and safety net
+
+*Goal: know exactly what exists, and be able to detect if we break it.*
+
+- **Full read of the code** (backend, frontend, AI, infra). Also confirm whether there is existing Expo code anywhere else. Produces a written document with:
+  - Architecture map: how backend, frontend, AI and infra connect to each other.
+  - Inventory of key files: what each important module/component does.
+  - Confirmation of whether Expo code already exists in the repo.
+- **Write down the API contract.** For every endpoint: the request, the response shape and the error codes, taken from the serializers and views. This becomes the "do not break" reference for both apps.
+- **Regression tests for the critical endpoints:**
+  - login and token refresh
+  - `chat/message` in both `register` and `ask` modes (with the AI mocked)
+  - `chat/transcribe` and `chat/scan`
+  - dashboard and the nutrition/exercise deletes
+
+  The only existing test file is `users/tests.py`, so these tests are the safety net for everything after this phase.
+- **Risk list:** the 1-worker gunicorn server, the hardcoded DB password in `docker-compose-prod.yml`, the outdated model mentioned in the README (Llama 3.3), the disabled account deletion.
+- **Output:** an architecture and inventory doc, a contract doc, a test suite and a risk list.
+
+## Phase 1: Interactive mockups (before any real app code)
+
+*Goal: see and click the whole app before committing to building it.*
+
+- **Analysis:** go through every web component and hook (`ChatPage`, `ChatInput`, `Receipt`, `DayScore`, `DiaryPage`, `DayPage`, `ProgressPage`, `ProfilePage`, `RegisterFlow`, `useChat`, `useVoiceRecorder`, `useLogManager`…) plus `docs/VISUAL_DESIGN.md`. That gives a list of every screen, state and interaction the mobile app has to match.
+- **Build clickable mockups as design artifacts**, shown in iPhone and Android frames:
+  - **Auth:** login, the multi-step registration, validation errors.
+  - **Chat:**
+    - switching between register and ask modes, sending a message, the typing indicator, receipt cards, the day score updating
+    - voice note: recording, transcribed text appearing in the input
+    - label scan: camera or gallery, then the result
+    - rate-limit and error messages
+  - **Navigation:** tabs, the drawer/hamburger menu, Android back button behavior.
+  - **Diary / Day:** the list of entries, deleting an entry with a confirmation, totals updating.
+  - **Progress:** charts with week, month and custom-range filters.
+  - **Profile:** viewing and editing, goals, logout, the account deletion flow.
+  - **States:** empty, loading, offline, session expired.
+- **Iterate until approved.** The mockups also check scope: if they show something the backend doesn't support (for example, editing an entry instead of only deleting it), it gets added to Phase 2 now, not discovered halfway through the build.
+- **Output:** approved mockups plus a **parity checklist** (every behavior the real app must reproduce).
+
+## Phase 2: Backend preparation for mobile
+
+*Goal: the API is ready for phones without changing anything the web app depends on.*
+
+- **Analysis:** `settings.py`, `nginx/nginx.conf`, the docker-compose files, the account deletion views, plus anything the mockups asked for.
+- **Changes:**
+  - a stable HTTPS API domain (iOS blocks plain HTTP)
+  - gunicorn workers and threads, so one slow AI call doesn't block everyone
+  - re-enabling account deletion (Apple requires it)
+  - checking upload size limits (audio and images)
+  - an API versioning decision (old app versions stay installed on phones)
+  - any new endpoints the mockups need.
+- **Main side-effect risk:** the web app. The Phase 0 tests and the web smoke test must still pass.
+
+## Phase 3: Shared code
+
+*Goal: types, utilities and API logic live in one place for both apps.*
+
+- **Analysis:** go through `types/`, `utils/`, `constants/`, `services/api.ts` and `stores/` to find what is browser-specific (`localStorage`, `window`, `import.meta.env`).
+- **Decision needed:** either a small monorepo package (`packages/shared`) used by both web and mobile, or copying the code into the mobile app.
+  - The shared package means no duplicated logic, but it touches the web app.
+  - Copying is safer, but the two copies will drift apart.
+- If shared: token storage becomes pluggable (`localStorage` on web, `expo-secure-store` on mobile).
+- **Risk:** the web build breaks. Verified with a web build, the tests and a manual login/chat check.
+
+## Phase 4: Mobile foundation
+
+*Goal: an empty but real app running on both phones.*
+
+- **Analysis:** re-check the outcome of Phase 3 and the approved mockups' navigation structure.
+- **Setup:**
+  - an Expo project in `mobile/`
+  - expo-router (tabs, stack and drawer, as in the mockups)
+  - NativeWind with the design tokens
+  - environment config (dev vs prod API)
+  - secure token storage
+  - the login and registration flow with token auto-refresh
+  - a development build on iPhone and Android.
+- **Exit:** you can register, log in, close the app and reopen it still logged in.
+
+## Phase 5: Chat (the core feature)
+
+*Built in three steps, with an analysis gate before each one, because each touches a different native feature:*
+
+1. **Text chat:** both modes, receipts, the day score and the daily update.
+2. **Voice notes:** `expo-audio`, the microphone permission and `.m4a` upload to `/chat/transcribe/`.
+3. **Label scan:** camera and gallery (`expo-image-picker`), resizing the image on the phone (`expo-image-manipulator`), upload to `/chat/scan/`.
+
+- **Exit:** each item on the parity checklist is checked against the mockups on both platforms.
+
+## Phase 6: The other screens
+
+- Diary, Day, Progress (with a native charts library such as `react-native-gifted-charts` or `victory-native`) and Profile, including account deletion.
+- Analysis gate: confirm which endpoints and data shapes each screen uses, against the Phase 0 contract.
+
+## Phase 7: Platform polish and QA
+
+- The keyboard covering the chat input, safe areas, the Android back button.
+- Offline and slow-network behavior, accessibility, dark mode if the mockups include it.
+- **A full pass on the parity checklist:** web vs. mobile vs. mockups, on both devices.
+
+## Phase 8: AI upgrade (backend only)
+
+*Goal: a smarter AI without either app noticing the change.*
+
+- **Analysis:** go through `apps/ai/` (`service.py`, `classifier.py`, prompts) and `apps/chat/views.py`. Hard rule: **the response shape stays the same**, and the Phase 0 contract tests enforce it.
+- **Steps, each with its own gate:**
+  1. Conversation history (today the AI only receives the current message, so it can't resolve "add 2 more of those").
+  2. LangChain (`langchain-groq`): structured output with Pydantic models and model fallbacks, replacing the manual JSON parsing and the manual fallback loop.
+  3. LangSmith for observability (prompts, responses, cost, errors).
+  4. *Optional:* tools with LangGraph (questions about past days, editing entries by chat, USDA lookup).
+- The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
+- This phase can run in parallel with Phases 4–7 once Phase 2 is done, because it doesn't touch the apps.
+
+## Phase 9: Release
+
+- EAS builds, app icons and splash screen.
+- Privacy policy (the app handles health data), store listings.
+- Apple Developer account (USD 99/year) and Google Play account (USD 25 one-time).
+- TestFlight and Google Play internal testing with real users, then submission.
+
+## Optional later
+
+- Push notifications (meal reminders): `expo-notifications` + a backend table for device tokens.
+- Streaming responses (text appearing word by word): streaming endpoint in Django + `react-native-sse` in the app.
+
+---
+
+## Order
+
+```
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 9
+             └──────── 8 (in parallel, any time after 2)
+```
+
+The mockups come right after the baseline on purpose: they are the cheapest place to find out what's missing.
+
+## Progress tracker
+
+| Phase | Analysis approved | Implemented | Verified | Tag |
+|---|---|---|---|---|
+| 0. Baseline and safety net | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-0-done |
+| 1. Interactive mockups | ☐ | ☐ | ☐ | |
+| 2. Backend preparation | ☐ | ☐ | ☐ | |
+| 3. Shared code | ☐ | ☐ | ☐ | |
+| 4. Mobile foundation | ☐ | ☐ | ☐ | |
+| 5. Chat | ☐ | ☐ | ☐ | |
+| 6. Other screens | ☐ | ☐ | ☐ | |
+| 7. Polish and QA | ☐ | ☐ | ☐ | |
+| 8. AI upgrade | ☐ | ☐ | ☐ | |
+| 9. Release | ☐ | ☐ | ☐ | |
