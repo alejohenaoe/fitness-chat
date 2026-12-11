@@ -107,3 +107,25 @@ class MeTests(TestCase):
 
     def test_without_auth_returns_401(self):
         self.assertEqual(APIClient().get("/api/auth/me/").status_code, 401)
+
+
+class ApiV1SmokeTests(TestCase):
+    """Verifica que /api/v1/ enruta a los mismos views que /api/."""
+
+    def test_v1_login_works(self):
+        make_user(email="v1@example.com", password="pass123")
+        resp = APIClient().post("/api/v1/auth/login/",
+                                {"email": "v1@example.com", "password": "pass123"},
+                                format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("access", resp.json())
+
+    def test_v1_me_requires_auth(self):
+        self.assertEqual(APIClient().get("/api/v1/auth/me/").status_code, 401)
+
+    def test_v1_dashboard_today_works(self):
+        user = make_user()
+        client, _, _ = authed_client(user)
+        resp = client.get("/api/v1/dashboard/today/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("calories_consumed", resp.json())

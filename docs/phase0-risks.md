@@ -103,13 +103,13 @@ La app mobile deberá hacer la misma compresión antes de subir (Fase 5).
 
 ## Resumen de riesgos por fase
 
-| Riesgo | Fase que lo resuelve |
+| Riesgo | Estado |
 |---|---|
-| R1 — gunicorn 1 worker | Fase 2 |
-| R2 — contraseña hardcodeada | Fase 2 |
-| R3 — README desactualizado | Cualquier fase |
-| R4 — nginx sin HTTPS | Fase 2 (confirmación) |
+| R1 — gunicorn 1 worker | ✅ Resuelto en Fase 2 (2 workers + 4 threads) |
+| R2 — contraseña hardcodeada | Pendiente |
+| R3 — README desactualizado | Pendiente |
+| R4 — nginx sin HTTPS | ✅ Resuelto: producción corre en Vercel (HTTPS automático) |
 | R5 — sin historial de IA | Fase 8 |
-| R6 — formato de audio en Android | Fase 2 o Fase 5 |
-| R7 — sin versionado de API | Fase 2 |
+| R6 — formato de audio en Android | ✅ Resuelto: la app mobile usará .m4a vía expo-audio (Fase 5) |
+| R7 — sin versionado de API | ✅ Resuelto en Fase 2 (/api/v1/ disponible) |
 | R8 — límite de tamaño de body | Fase 5 |
