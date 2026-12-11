@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0, 1 y 2 completadas** (2026-12-11) — iniciando Fase 3
+> Status: **Fases 0, 1, 2 y 3 completadas** (2026-12-11) — iniciando Fase 4
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -173,7 +173,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 0. Baseline and safety net | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-0-done |
 | 1. Interactive mockups | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-1-done |
 | 2. Backend preparation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-2-done |
-| 3. Shared code | ☐ | ☐ | ☐ | |
+| 3. Shared code | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-3-done |
 | 4. Mobile foundation | ☐ | ☐ | ☐ | |
 | 5. Chat | ☐ | ☐ | ☐ | |
 | 6. Other screens | ☐ | ☐ | ☐ | |
