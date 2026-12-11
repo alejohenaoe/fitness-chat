@@ -147,7 +147,7 @@ class ChatTranscribeTests(TestCase):
         self.assertIn("error", resp.json())
 
     def test_unsupported_format_returns_415(self):
-        # Android graba .3gp por defecto — el backend no lo acepta (R6 del risk doc)
+        # R6: Whisper no soporta .3gp; la app mobile usará .m4a (audio/mp4), que sí está aceptado.
         audio = SimpleUploadedFile("nota.3gp", b"fake", content_type="audio/3gpp")
         resp = self.client.post("/api/chat/transcribe/", {"audio": audio}, format="multipart")
         self.assertEqual(resp.status_code, 415)

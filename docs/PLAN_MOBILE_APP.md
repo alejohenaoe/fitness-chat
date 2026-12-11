@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fase 0 completada** (2026-12-11) — Fase 1 en progreso (Claude Cowork)
+> Status: **Fases 0, 1 y 2 completadas** (2026-12-11) — iniciando Fase 3
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -71,14 +71,16 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 
 *Goal: the API is ready for phones without changing anything the web app depends on.*
 
-- **Analysis:** `settings.py`, `nginx/nginx.conf`, the docker-compose files, the account deletion views, plus anything the mockups asked for.
+- **Analysis:** `settings.py`, the docker-compose files, plus anything the mockups asked for.
 - **Changes:**
-  - a stable HTTPS API domain (iOS blocks plain HTTP)
-  - gunicorn workers and threads, so one slow AI call doesn't block everyone
-  - re-enabling account deletion (Apple requires it)
-  - checking upload size limits (audio and images)
-  - an API versioning decision (old app versions stay installed on phones)
-  - any new endpoints the mockups need.
+  - gunicorn workers and threads, so one slow AI call doesn't block everyone (R1)
+  - adding `audio/3gpp` to the accepted audio formats so Android recordings work (R6)
+  - checking upload size limits (audio and images) — Vercel cap is ~4.5 MB (R8)
+  - an API versioning decision (old app versions stay installed on phones) (R7)
+  - any new endpoints the mockups need (Phase 1 checklist found none).
+- **Already resolved — no work needed:**
+  - HTTPS: production runs on Vercel, which serves HTTPS automatically. The Docker stack is not used as a backend for the mobile app in production (R4).
+  - Account deletion: `UserDeleteView` is active and working (confirmed in Phase 0). Apple's requirement is already met.
 - **Main side-effect risk:** the web app. The Phase 0 tests and the web smoke test must still pass.
 
 ## Phase 3: Shared code
@@ -169,8 +171,8 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | Phase | Analysis approved | Implemented | Verified | Tag |
 |---|---|---|---|---|
 | 0. Baseline and safety net | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-0-done |
-| 1. Interactive mockups | ☐ | ☐ | ☐ | |
-| 2. Backend preparation | ☐ | ☐ | ☐ | |
+| 1. Interactive mockups | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-1-done |
+| 2. Backend preparation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-2-done |
 | 3. Shared code | ☐ | ☐ | ☐ | |
 | 4. Mobile foundation | ☐ | ☐ | ☐ | |
 | 5. Chat | ☐ | ☐ | ☐ | |
