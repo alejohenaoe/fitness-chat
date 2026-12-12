@@ -50,7 +50,7 @@ Dos diferencias:
 
 2. **`import.meta.env.VITE_API_BASE_URL`** → `process.env.EXPO_PUBLIC_API_BASE_URL`
    - El valor en desarrollo apuntará a la API local o de staging.
-   - El valor en producción apuntará a `https://fitness-chat.vercel.app/api/v1/`.
+   - El valor en producción apuntará a `https://fitnesschat.vercel.app/api/v1/`.
 
 No cambia ninguna lógica de llamadas HTTP, interceptores ni manejo de errores.
 
@@ -88,7 +88,7 @@ Todo lo que vive en `frontend/src/components/`, `frontend/src/pages/`, `frontend
 
 ```
 # mobile/.env
-EXPO_PUBLIC_API_BASE_URL=https://fitness-chat.vercel.app/api/v1
+EXPO_PUBLIC_API_BASE_URL=https://fitnesschat.vercel.app/api/v1
 
 # mobile/.env.local (desarrollo, en .gitignore)
 EXPO_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
