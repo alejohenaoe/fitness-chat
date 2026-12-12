@@ -1,102 +1,53 @@
-# Reglas para opencode
+# Reglas para agentes (opencode, Claude Code, etc.)
 
 ## Git
 - No hacer commit, push, ni ninguna operación de git a menos que el usuario lo solicite explícitamente.
 - No crear ramas ni hacer merges sin autorización.
 
-## AWS — Despliegue en producción
+## Despliegue en producción (Vercel + Supabase)
 
-> ⚠️ **Importante**: Siempre mostrar el plan al usuario y esperar su aprobación explícita antes de ejecutar cualquier paso.
+> ⚠️ **Importante**: nunca desplegar automáticamente. Cada despliegue necesita la aprobación explícita del usuario, aunque ya haya aprobado otro antes en la misma sesión.
 
-Cuando el usuario diga **"desplegar en AWS"** o similar, seguir estos pasos:
+| Proyecto Vercel | Carpeta | URL |
+|---|---|---|
+| `fitnesschat-api` (Django) | `backend/` | https://fitnesschat-api.vercel.app |
+| `fitnesschat` (web) | `frontend/` | https://fitnesschat.vercel.app |
 
-### 1. Preparar el código
-```bash
-# Crear tarball excluyendo lo innecesario
-tar czf /tmp/fitnesschat.tar.gz \
-  --exclude='node_modules' \
-  --exclude='.git' \
-  --exclude='dist' \
-  --exclude='__pycache__' \
-  --exclude='*.pyc' \
-  --exclude='.DS_Store' \
-  -C /Users/alejandrohenaoecheverri/Proyectos/fitness-chat .
-```
+> Las URLs no llevan guion. `fitness-chat.vercel.app` es de otra persona: nunca usarla.
 
-### 2. Enviar clave SSH via EC2 Instance Connect (válida 60s)
-```bash
-aws ec2-instance-connect send-ssh-public-key \
-  --instance-id i-083a4872727bac672 \
-  --availability-zone us-east-1d \
-  --instance-os-user ubuntu \
-  --ssh-public-key "$(ssh-keygen -y -f ~/.ssh/fitnesschat-deploy-v2.pem)"
-```
-> ⚠️ La clave pública expira a los 60 segundos. Los comandos ssh/scp deben ejecutarse inmediatamente después.
+### Pasos
 
-### 3. Copiar el código al servidor
-```bash
-scp -i ~/.ssh/fitnesschat-deploy-v2.pem -o StrictHostKeyChecking=no \
-  /tmp/fitnesschat.tar.gz ubuntu@54.80.173.229:~/fitnesschat.tar.gz
-```
+1. **Revisar qué se va a publicar.** El código desplegado es el de la carpeta local, no el de GitHub. Confirmar que se está en la rama correcta (normalmente `main`, ya actualizada) y revisar `git status` por si hay cambios sin commit que se publicarían sin querer.
+2. **Pedir aprobación.** Decir al usuario qué se va a publicar (servidor, web o ambos, y qué cambios) y esperar su "sí".
+3. **Migraciones, solo si el cambio las trae.** Vercel no corre `migrate` al desplegar. Si hay migraciones nuevas en `backend/apps/*/migrations/`, avisar al usuario y acordar con él cómo aplicarlas a Supabase antes de desplegar el servidor (p. ej. `DATABASE_URL=<conexión de producción> python manage.py migrate`). Nunca aplicarlas sin su aprobación.
+4. **Desplegar el servidor primero**, para que la web nueva no llame a endpoints que aún no existen:
+   ```bash
+   cd backend && npx vercel@latest --prod --yes
+   ```
+5. **Desplegar la web:**
+   ```bash
+   cd frontend && npx vercel@latest --prod --yes
+   ```
+   Solo hace falta desplegar la parte que cambió. Si solo cambió una carpeta, se despliega solo esa.
+6. **Verificar:**
+   ```bash
+   curl -s -o /dev/null -w 'web %{http_code}\n' https://fitnesschat.vercel.app/
+   curl -s -o /dev/null -w 'api %{http_code}\n' https://fitnesschat-api.vercel.app/api/v1/auth/me/   # 401 = API viva
+   ```
+   Esperado: `web 200` y `api 401`. Avisar al usuario del resultado.
 
-### 4. Extraer y reconstruir en el EC2 (todo en un solo ssh)
-```bash
-ssh -i ~/.ssh/fitnesschat-deploy-v2.pem ubuntu@54.80.173.229 << 'ENDSSH'
-  # Backup del deploy anterior
-  rm -rf ~/fitnesschat-old
-  mv ~/fitnesschat ~/fitnesschat-old
-  mkdir -p ~/fitnesschat
+### Notas
 
-  # Extraer código nuevo
-  tar xzf ~/fitnesschat.tar.gz -C ~/fitnesschat
+- Cada carpeta ya está vinculada a su proyecto (`.vercel/project.json`), por eso el comando se corre dentro de ella.
+- El backend corre como función de Python (`backend/api/index.py`, `backend/vercel.json`, máx. 60 s). No hay `collectstatic`: WhiteNoise sirve los estáticos del admin.
+- La web reenvía `/api`, `/admin` y `/static` al backend (`frontend/vercel.json`).
+- La base de datos es Postgres en Supabase (solo la base, no Supabase Auth), conectado con `DATABASE_URL` a través del pooler.
+- Las variables de producción se configuran en cada proyecto de Vercel, no en archivos del repo.
+- Límite de ~4.5 MB por petición en Vercel: por eso la foto del escaneo se reduce en el cliente.
+- No escribir la clave de Vercel (`--token=...`) en los comandos: queda guardada en los permisos y en el historial.
 
-  # Restaurar .env.prod del backup (no se versiona)
-  cp ~/fitnesschat-old/.env.prod ~/fitnesschat/.env.prod
-
-  # Reconstruir y arrancar containers
-  cd ~/fitnesschat
-  docker compose -f docker-compose-prod.yml down
-  docker compose -f docker-compose-prod.yml up -d --build
-ENDSSH
-```
-
-### 5. Invalidar caché de CloudFront
-```bash
-aws cloudfront create-invalidation --distribution-id EDBCG728QIMTU --paths "/*"
-```
-
-### 6. Verificar el deploy
-```bash
-# Reenviar clave SSH (la anterior expiró)
-aws ec2-instance-connect send-ssh-public-key \
-  --instance-id i-083a4872727bac672 \
-  --availability-zone us-east-1d \
-  --instance-os-user ubuntu \
-  --ssh-public-key "$(ssh-keygen -y -f ~/.ssh/fitnesschat-deploy-v2.pem)"
-
-# Revisar containers y HTTP local
-ssh -i ~/.ssh/fitnesschat-deploy-v2.pem ubuntu@54.80.173.229 \
-  "docker ps --format 'table {{.Names}}\t{{.Status}}' && \
-   curl -s -o /dev/null -w 'HTTP %{http_code}\n' http://localhost/"
-
-# Verificar frontend y service worker via CloudFront
-curl -s -o /dev/null -w 'HTTP %{http_code}' https://dvvavq17191yf.cloudfront.net/
-curl -s -o /dev/null -w 'sw.js HTTP %{http_code}' https://dvvavq17191yf.cloudfront.net/sw.js
-```
-
-### 7. Commit y push de los cambios
-```bash
-git add -A
-git commit -m "descripción de los cambios"
-git push
-```
-
-### Notas importantes
-- La clave SSH es `~/.ssh/fitnesschat-deploy-v2.pem` — fue creada con `aws ec2 create-key-pair` y guardada localmente. No está en el repo.
-- `.env.prod` no se versiona (ignorado en `.gitignore`). Contiene `SECRET_KEY`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` con el dominio de CloudFront, y las API keys. Se respalda en `~/fitnesschat-old/` durante el deploy.
-- La instancia EC2 es `i-083a4872727bac672` (us-east-1d), tipo `t2.micro`, con Docker Compose.
-- CloudFront distribution ID `EDBCG728QIMTU`, dominio `dvvavq17191yf.cloudfront.net`. Apunta al EC2 como origin.
-- Si se crea una nueva instancia, generar nueva key pair y actualizar las variables en `.env`.
+### AWS (antiguo)
+El despliegue anterior en EC2 + CloudFront ya no se usa: el plan gratuito de AWS terminó el 2026-11-17. `docker-compose-prod.yml`, `nginx/` y `.env.prod.example` vienen de esa época. Los pasos antiguos están en el historial de git de este archivo.
 
 ## Modelos de IA (Groq)
 
@@ -121,7 +72,7 @@ git push
 
 ### Notas
 
-- La clave de API está en `.env.prod` como `GROQ_API_KEY`.
+- La clave de API es `GROQ_API_KEY`: en local va en `.env` y en producción en las variables del proyecto `fitnesschat-api` de Vercel.
 - Los modelos se configuran en `backend/apps/ai/service.py`: `_FALLBACK_MODELS` para texto, `process_image()` para visión y `TRANSCRIPTION_MODEL` para voz.
 - Si Groq depreca un modelo activo, actualizar primero en `service.py` y después en esta tabla.
 - El botón de cámara se deshabilita automáticamente mientras `isAiTyping` está activo.
