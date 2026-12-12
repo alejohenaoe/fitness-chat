@@ -43,14 +43,12 @@ export function ChatInput({
           <Pressable
             key={m.key}
             onPress={() => onModeChange(m.key)}
-            className={`rounded-full px-2.5 py-[3px] ${
-              mode === m.key ? 'bg-card shadow-sm' : ''
-            }`}
+            className="rounded-full px-2.5 py-[3px]"
+            style={{ backgroundColor: mode === m.key ? '#FFFFFF' : 'transparent' }}
           >
             <Text
-              className={`text-xs font-semibold leading-[1.4] ${
-                mode === m.key ? 'text-ink' : 'text-muted'
-              }`}
+              className="text-xs font-semibold leading-[1.4]"
+              style={{ color: mode === m.key ? '#16181D' : '#76756E', fontFamily: 'Barlow_600SemiBold' }}
             >
               {m.label}
             </Text>
