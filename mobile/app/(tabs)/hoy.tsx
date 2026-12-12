@@ -1,15 +1,91 @@
-import { View, Text } from 'react-native';
+import { useRef, useState, useMemo } from 'react';
+import { View, Text, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import type React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppStore } from '../../src/stores/useAppStore';
+import { useChat } from '../../src/hooks/useChat';
+import { DayScore } from '../../src/components/chat/DayScore';
+import { ChatMessage } from '../../src/components/chat/ChatMessage';
+import { TypingIndicator } from '../../src/components/chat/TypingIndicator';
+import { ChatInput } from '../../src/components/chat/ChatInput';
+import { remainingByMessage } from '../../src/utils/remaining';
+import { targetsOf } from '../../src/utils/targets';
+import { formatDayLabel } from '../../src/utils/format';
+import type { InputMode } from '../../src/components/chat/constants';
 
 export default function HoyScreen() {
-  const user = useAppStore((s) => s.user);
+  const { sendMessage, messages, isTyping } = useChat();
+  const { todayMeals, todayExercises, user } = useAppStore();
+  const [inputMode, setInputMode] = useState<InputMode>('register');
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  const target = targetsOf(user?.profile).kcal;
+  const remaining = useMemo(
+    () => remainingByMessage(messages, todayMeals, todayExercises, target),
+    [messages, todayMeals, todayExercises, target],
+  );
+
+  const firstDate = messages[0]?.created_at ? new Date(messages[0].created_at) : new Date();
+
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
-      <View className="flex-1 items-center justify-center px-6">
-        <Text className="font-sans-bold text-2xl text-ink mb-2">Hola, {user?.first_name ?? 'FitnessChatter'}</Text>
-        <Text className="font-sans text-muted text-center">El chat llega en la Fase 5.</Text>
-      </View>
+      <DayScore />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          ref={scrollRef}
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        >
+          {/* Day label */}
+          <Text className="self-center font-num text-xs uppercase text-muted mb-2">
+            {formatDayLabel(firstDate)}
+          </Text>
+
+          {/* Empty state */}
+          {messages.length === 0 && (
+            <View className="items-center py-6 px-4">
+              <Text className="text-center text-ink-2 max-w-[30ch] leading-[1.5]">
+                Cuéntame qué comiste o qué ejercicio hiciste, escribiendo o con el micrófono.
+              </Text>
+              <Text className="mt-2 text-center text-[13px] text-muted max-w-[32ch] leading-[1.5]">
+                Por ejemplo: «Almorcé pechuga de pollo a la plancha con quinoa y vegetales salteados».
+              </Text>
+            </View>
+          )}
+
+          {/* Messages */}
+          {messages.map((m, i) => (
+            <View key={m.id ?? `tmp-${i}`} className="mb-3.5">
+              <ChatMessage
+                message={m}
+                remaining={m.id != null ? remaining.get(m.id) : undefined}
+              />
+            </View>
+          ))}
+
+          {/* Typing indicator */}
+          {isTyping && (
+            <View className="mb-3.5">
+              <TypingIndicator />
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Input */}
+        <View className="border-t border-line bg-paper px-2.5 pb-2 pt-2">
+          <ChatInput
+            onSend={(value) => sendMessage(value, inputMode)}
+            disabled={isTyping}
+            mode={inputMode}
+            onModeChange={setInputMode}
+          />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
