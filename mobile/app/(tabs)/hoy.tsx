@@ -1,5 +1,5 @@
-import { useRef, useState, useMemo } from 'react';
-import { View, Text, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useRef, useState, useMemo, useEffect } from 'react';
+import { View, Text, ScrollView, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import type React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppStore } from '../../src/stores/useAppStore';
@@ -27,6 +27,15 @@ export default function HoyScreen() {
 
   const firstDate = messages[0]?.created_at ? new Date(messages[0].created_at) : new Date();
 
+  const scrollToBottom = (animated = true) =>
+    scrollRef.current?.scrollToEnd({ animated });
+
+  // Opción A: scroll al fondo cuando el teclado aparece
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => scrollToBottom());
+    return () => sub.remove();
+  }, []);
+
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
       <DayScore />
@@ -39,7 +48,8 @@ export default function HoyScreen() {
           className="flex-1"
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+          onContentSizeChange={() => scrollToBottom(false)}
+          onLayout={() => scrollToBottom(false)}
         >
           {/* Day label */}
           <Text className="self-center font-num text-xs uppercase text-muted mb-2">
