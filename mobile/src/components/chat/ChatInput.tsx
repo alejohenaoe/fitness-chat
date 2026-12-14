@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, Platform, Animated } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type React from 'react';
 import type { AxiosError } from 'axios';
 import api from '../../services/api';
@@ -124,8 +125,7 @@ export function ChatInput({
               flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 2,
+              justifyContent: 'space-evenly',
               height: 32,
               overflow: 'hidden',
             }}
@@ -223,7 +223,7 @@ export function ChatInput({
 
       {/* Input row */}
       <View
-        className="flex-row items-end gap-1.5 rounded-[24px] border border-line bg-card"
+        className="flex-row items-center gap-1.5 rounded-[24px] border border-line bg-card"
         style={{ paddingHorizontal: 5, paddingVertical: 5 }}
       >
         {transcribing ? (
@@ -286,7 +286,7 @@ export function ChatInput({
             className="h-10 w-10 rounded-full bg-ink items-center justify-center"
             style={{ opacity: disabled || transcribing ? 0.45 : 1 }}
           >
-            <Text className="text-paper text-base">●</Text>
+            <Ionicons name="mic-outline" size={20} color="#E8E6E0" />
           </Pressable>
         )}
       </View>
