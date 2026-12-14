@@ -1,0 +1,256 @@
+import { useState, useRef, useEffect, useMemo } from 'react';
+import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppStore } from '../../stores/useAppStore';
+import { useLogManager } from '../../hooks/useLogManager';
+import { buildDayRows } from '../../utils/dayRows';
+import { targetsOf } from '../../utils/targets';
+import { formatClockTime, formatKcal } from '../../utils/format';
+
+const MACROS = [
+  { key: 'proteinG' as const, target: 'protein' as const, label: 'Proteína', color: 'bg-protein' },
+  { key: 'carbsG' as const, target: 'carbs' as const, label: 'Carbos', color: 'bg-carbs' },
+  { key: 'fatG' as const, target: 'fat' as const, label: 'Grasas', color: 'bg-fat' },
+];
+
+export function DayScore() {
+  const dailyProgress = useAppStore((s) => s.dailyProgress);
+  const user = useAppStore((s) => s.user);
+  const isAiTyping = useAppStore((s) => s.isAiTyping);
+  const { meals, exercises, deleteMeal, deleteExercise } = useLogManager();
+
+  const [open, setOpen] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [flashText, setFlashText] = useState('');
+  const [flashBurn, setFlashBurn] = useState(false);
+  const insets = useSafeAreaInsets();
+
+  const goals = targetsOf(user?.profile);
+  const target = goals.kcal;
+  const remaining = target - dailyProgress.caloriesConsumed + dailyProgress.caloriesBurned;
+  const over = remaining < 0;
+  const rows = useMemo(() => buildDayRows(meals, exercises), [meals, exercises]);
+  const macros = MACROS.map((m) => ({ ...m, value: dailyProgress[m.key], goal: goals[m.target] }));
+
+  // Flash badge: show briefly when AI registers food/exercise
+  const before = useRef<{ eaten: number; burned: number } | null>(null);
+  useEffect(() => {
+    if (isAiTyping) {
+      before.current = { eaten: dailyProgress.caloriesConsumed, burned: dailyProgress.caloriesBurned };
+    }
+  }, [isAiTyping]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const b = before.current;
+    if (!b) return;
+    const ate = dailyProgress.caloriesConsumed - b.eaten;
+    const burned = dailyProgress.caloriesBurned - b.burned;
+    if (ate <= 0 && burned <= 0) return;
+    before.current = null;
+    setFlashText(ate > 0 ? `+${formatKcal(ate)}` : `−${formatKcal(burned)}`);
+    setFlashBurn(ate <= 0);
+  }, [dailyProgress.caloriesConsumed, dailyProgress.caloriesBurned]);
+
+  useEffect(() => {
+    if (!flashText) return;
+    const timer = setTimeout(() => setFlashText(''), 2000);
+    return () => clearTimeout(timer);
+  }, [flashText]);
+
+  const remove = async (id: string, action: () => Promise<void>) => {
+    setDeleting(id);
+    try { await action(); } finally { setDeleting(null); }
+  };
+
+  return (
+    <>
+      {/* Compact bar */}
+      <Pressable
+        onPress={() => setOpen(true)}
+        className="mx-2.5 mt-1 h-12 rounded-[14px] bg-ink flex-row items-center pl-3.5 pr-3 gap-2.5"
+      >
+        <Text className="font-num-semibold text-[11px] uppercase text-night-muted">
+          {over ? 'Te pasaste' : 'Quedan'}
+        </Text>
+        <View className="flex-row items-baseline gap-1">
+          <Text className="font-num-bold text-[26px] leading-none text-paper">
+            {formatKcal(Math.abs(remaining))}
+          </Text>
+          <Text className="font-num-semibold text-[13px] text-night-muted">kcal</Text>
+          {flashText ? (
+            <View className={`ml-1 rounded-full px-[7px] py-[2px] ${flashBurn ? 'bg-volt' : 'bg-night-rule'}`}>
+              <Text className={`font-num-bold text-[12px] ${flashBurn ? 'text-ink' : 'text-paper'}`}>
+                {flashText}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <View className="flex-1 flex-row gap-[5px]">
+          {macros.map((m) => (
+            <View key={m.key} className="h-1 flex-1 rounded bg-night-track overflow-hidden">
+              <View
+                className={`h-full rounded ${m.color}`}
+                style={{ width: `${Math.min(100, m.goal > 0 ? (m.value / m.goal) * 100 : 0)}%` }}
+              />
+            </View>
+          ))}
+        </View>
+        <Text className="text-night-muted text-base">▾</Text>
+      </Pressable>
+
+      {/* Expanded detail panel */}
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <View style={{ flex: 1 }}>
+          {/* Backdrop */}
+          <Pressable
+            style={{
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              backgroundColor: 'rgba(246,245,241,0.7)',
+            }}
+            onPress={() => setOpen(false)}
+          />
+          {/* Panel */}
+          <View style={{ paddingTop: insets.top }}>
+            <View className="mx-2.5 mt-1 bg-ink rounded-[20px] px-[18px] pb-3 pt-3.5">
+              {/* Header (tap to close) */}
+              <Pressable onPress={() => setOpen(false)}>
+                <View className="flex-row items-end justify-between gap-3">
+                  <View>
+                    <Text className="font-num-semibold text-[12px] uppercase text-night-muted">
+                      {over ? 'Te pasaste por' : 'Quedan hoy'}
+                    </Text>
+                    <View className="flex-row items-baseline gap-1">
+                      <Text className="font-num-bold text-[60px] leading-[0.9] text-paper">
+                        {formatKcal(Math.abs(remaining))}
+                      </Text>
+                      <Text className="font-num-semibold text-[18px] text-night-muted"> kcal</Text>
+                    </View>
+                  </View>
+                  <View className="items-end gap-[3px] pb-1">
+                    {[
+                      ['Meta', formatKcal(target)],
+                      ['Comido', formatKcal(dailyProgress.caloriesConsumed)],
+                      ['Ejercicio', dailyProgress.caloriesBurned > 0 ? `−${formatKcal(dailyProgress.caloriesBurned)}` : '0'],
+                    ].map(([label, value]) => (
+                      <Text key={label} className="text-[12px] text-night-muted">
+                        {label}{' '}
+                        <Text className="font-num-semibold text-[15px] text-paper">{value}</Text>
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Macro bars */}
+                <View className="mt-3.5 flex-row gap-3">
+                  {macros.map(({ value, goal, ...m }) => (
+                    <View key={m.key} className="flex-1">
+                      <View className="flex-row justify-between mb-1">
+                        <Text className="text-xs text-night-text">{m.label}</Text>
+                        <Text className="text-xs text-night-text">
+                          <Text className="font-num-semibold text-sm text-paper">{Math.round(value)}</Text>
+                          {` / ${goal} g`}
+                        </Text>
+                      </View>
+                      <View className="h-1 rounded bg-night-track overflow-hidden">
+                        <View
+                          className={`h-full rounded ${m.color}`}
+                          style={{ width: `${Math.min(100, goal > 0 ? (value / goal) * 100 : 0)}%` }}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+
+                <View className="mt-2.5 flex-row items-center justify-center gap-1.5">
+                  <Text className="text-[12px] text-night-muted">
+                    {rows.length ? 'Ocultar registros' : 'Aún no hay registros hoy'}
+                  </Text>
+                  <Text className="text-night-muted text-xs">▴</Text>
+                </View>
+              </Pressable>
+
+              {/* Entry list */}
+              {rows.length > 0 && (
+                <ScrollView
+                  className="mt-2.5 border-t border-night-track"
+                  style={{ maxHeight: 300 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {rows.map((row) => {
+                    const expandable = row.kind === 'meal' && row.items.length > 1;
+                    const expanded = openRow === row.key;
+                    return (
+                      <View key={row.key} className="border-b border-night-rule">
+                        <View className="flex-row items-center gap-2.5 py-[9px]">
+                          <Text className="font-num w-[36px] text-sm text-night-muted">
+                            {formatClockTime(row.time)}
+                          </Text>
+                          <Text className="flex-1 text-sm text-paper" numberOfLines={1}>
+                            {row.label}
+                          </Text>
+                          <Text
+                            className={`font-num text-base font-semibold ${row.kind === 'exercise' ? 'text-volt' : 'text-paper'}`}
+                          >
+                            {row.kind === 'exercise' ? '−' : ''}{formatKcal(row.kcal)}
+                          </Text>
+                          {expandable ? (
+                            <Pressable
+                              onPress={() => setOpenRow(expanded ? null : row.key)}
+                              className="h-[26px] w-[26px] items-center justify-center rounded-lg"
+                            >
+                              <Text className="text-[#8C8E93] text-sm">{expanded ? '▴' : '▾'}</Text>
+                            </Pressable>
+                          ) : (
+                            <Pressable
+                              disabled={deleting !== null}
+                              onPress={() =>
+                                row.kind === 'meal'
+                                  ? remove(row.key, () => deleteMeal(row.items[0].id!))
+                                  : remove(row.key, () => deleteExercise(row.item.id!))
+                              }
+                              className="h-[26px] w-[26px] items-center justify-center rounded-lg"
+                              style={{ opacity: deleting !== null ? 0.4 : 1 }}
+                            >
+                              <Text className="text-[#8C8E93] text-sm">✕</Text>
+                            </Pressable>
+                          )}
+                        </View>
+                        {expandable && expanded && (
+                          <View className="pb-2 pl-12">
+                            {row.items.map((item) => (
+                              <View key={item.id} className="flex-row items-center gap-2.5 py-1">
+                                <Text className="flex-1 text-[13px] text-night-text" numberOfLines={1}>
+                                  {item.name}
+                                </Text>
+                                <Text className="font-num text-sm text-paper">{formatKcal(item.calories)}</Text>
+                                <Pressable
+                                  disabled={deleting !== null}
+                                  onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!))}
+                                  className="h-[26px] w-[26px] items-center justify-center rounded-lg"
+                                  style={{ opacity: deleting !== null ? 0.4 : 1 }}
+                                >
+                                  <Text className="text-[#8C8E93] text-sm">✕</Text>
+                                </Pressable>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
