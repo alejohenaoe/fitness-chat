@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0, 1, 2, 3 y 4 completadas** (2026-12-11) — iniciando Fase 5
+> Status: **Fases 0 a 7 completadas** (2026-12-15) — siguiente: Fase 9 (publicación); la Fase 8 puede ir en paralelo
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -168,15 +168,19 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 
 ## Progress tracker
 
-| Phase | Analysis approved | Implemented | Verified | Tag |
+| Phase | Analysis approved | Implemented | Verified | PR |
 |---|---|---|---|---|
-| 0. Baseline and safety net | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-0-done |
-| 1. Interactive mockups | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-1-done |
-| 2. Backend preparation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-2-done |
-| 3. Shared code | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-3-done |
-| 4. Mobile foundation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | phase-4-done |
-| 5. Chat | ☐ | ☐ | ☐ | |
-| 6. Other screens | ☐ | ☐ | ☐ | |
-| 7. Polish and QA | ☐ | ☐ | ☐ | |
+| 0. Baseline and safety net | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | #16 |
+| 1. Interactive mockups | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | (maquetas en Claude, sin PR) |
+| 2. Backend preparation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | #17 |
+| 3. Shared code | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | #18 |
+| 4. Mobile foundation | ✅ 2026-12-11 | ✅ 2026-12-11 | ✅ 2026-12-11 | #19 |
+| 5. Chat | ✅ (antes del 2026-12-13) | ✅ 2026-12-14 | ✅ 2026-12-14 | #21 (texto), #22 (voz), #23 (escaneo) |
+| 6. Other screens | ✅ (antes del 2026-12-14) | ✅ 2026-12-14 | ✅ 2026-12-14 | #24 |
+| 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
 | 8. AI upgrade | ☐ | ☐ | ☐ | |
 | 9. Release | ☐ | ☐ | ☐ | |
+
+> Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.
+>
+> Pendientes de la Fase 7 (ver `docs/phase1-parity-checklist.md`): textos de los permisos (se revisan en la primera compilación real) y, en Android, la píldora de la pestaña activa que a veces se ve rectangular.
