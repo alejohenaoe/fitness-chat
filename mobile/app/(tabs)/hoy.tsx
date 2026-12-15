@@ -14,7 +14,7 @@ import { formatDayLabel } from '../../src/utils/format';
 import type { InputMode } from '../../src/components/chat/constants';
 
 export default function HoyScreen() {
-  const { sendMessage, messages, isTyping } = useChat();
+  const { sendMessage, sendScan, messages, isTyping } = useChat();
   const { todayMeals, todayExercises, user } = useAppStore();
   const [inputMode, setInputMode] = useState<InputMode>('register');
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -90,6 +90,7 @@ export default function HoyScreen() {
         <View className="border-t border-line bg-paper px-2.5 pb-2 pt-2">
           <ChatInput
             onSend={(value) => sendMessage(value, inputMode)}
+            onScan={sendScan}
             disabled={isTyping}
             mode={inputMode}
             onModeChange={setInputMode}
