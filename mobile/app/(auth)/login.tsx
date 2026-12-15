@@ -92,6 +92,7 @@ export default function LoginScreen() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           className="bg-ink rounded-xl py-4 items-center active:opacity-80"
           onPress={submit}
           disabled={loading}
@@ -104,7 +105,7 @@ export default function LoginScreen() {
         <View className="flex-row justify-center mt-6">
           <Text className="font-sans text-muted text-sm">¿No tienes cuenta? </Text>
           <Link href="/(auth)/register" asChild>
-            <TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button">
               <Text className="font-sans-semibold text-ink text-sm">Crear cuenta</Text>
             </TouchableOpacity>
           </Link>

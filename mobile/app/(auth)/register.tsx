@@ -9,6 +9,7 @@ import api from '../../src/services/api';
 import { GOALS, ACTIVITY, GENDERS } from '../../src/constants/profileOptions';
 import { useColors } from '../../src/context/ThemeContext';
 import { showToast } from '../../src/stores/useToast';
+import { useAndroidBack } from '../../src/hooks/useAndroidBack';
 import { requestErrorMessage } from '../../src/utils/errors';
 
 type Step = 1 | 2 | 3 | 4;
@@ -86,6 +87,13 @@ export default function RegisterScreen() {
     else if (step === 3) setStep(2);
   };
 
+  // Android: en los pasos 2 y 3 el botón atrás del sistema vuelve al paso anterior;
+  // en el paso 1 hace lo normal (vuelve al inicio de sesión).
+  useAndroidBack(() => {
+    back();
+    return true;
+  }, step === 2 || step === 3);
+
   const submit = async () => {
     setLoading(true);
     try {
@@ -132,7 +140,7 @@ export default function RegisterScreen() {
       {/* Header */}
       <View className="px-6 pt-14 pb-4 flex-row items-center justify-between">
         {step > 1 && step < 4 ? (
-          <TouchableOpacity onPress={back} className="p-1">
+          <TouchableOpacity accessibilityRole="button" onPress={back} className="p-1">
             <Text className="font-sans text-ink text-base">‹ Atrás</Text>
           </TouchableOpacity>
         ) : <View className="w-16" />}
@@ -164,6 +172,7 @@ export default function RegisterScreen() {
 
         {step < 4 && (
           <TouchableOpacity
+            accessibilityRole="button"
             className="bg-ink rounded-xl py-4 items-center mt-6 active:opacity-80"
             onPress={next}
             disabled={loading}
@@ -178,6 +187,7 @@ export default function RegisterScreen() {
 
         {step === 4 && (
           <TouchableOpacity
+            accessibilityRole="button"
             className="bg-volt rounded-xl py-4 items-center mt-6 active:opacity-80"
             onPress={() => router.replace('/(tabs)/hoy')}
           >
@@ -189,7 +199,7 @@ export default function RegisterScreen() {
           <View className="flex-row justify-center mt-6">
             <Text className="font-sans text-muted text-sm">¿Ya tienes cuenta? </Text>
             <Link href="/(auth)/login" asChild>
-              <TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button">
                 <Text className="font-sans-semibold text-ink text-sm">Entrar</Text>
               </TouchableOpacity>
             </Link>
@@ -225,6 +235,8 @@ function OptionCard({
 }: { label: string; detail?: string; selected: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
       className={`border rounded-xl px-4 py-3 mb-2 ${selected ? 'border-ink bg-ink' : 'border-line bg-card'}`}
       onPress={onPress}
     >
@@ -276,6 +288,8 @@ function Step2({ form, set }: { form: FormData; set: (k: keyof FormData) => (v: 
           {GENDERS.map((g) => (
             <TouchableOpacity
               key={g.value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: form.gender === g.value }}
               className={`flex-1 border rounded-xl py-3 items-center ${form.gender === g.value ? 'border-ink bg-ink' : 'border-line bg-card'}`}
               onPress={() => set('gender')(g.value)}
             >

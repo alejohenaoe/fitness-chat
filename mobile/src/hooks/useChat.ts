@@ -2,6 +2,8 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { useAppStore } from '../stores/useAppStore';
 import api from '../services/api';
 import { useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { showToast } from '../stores/useToast';
 
 export interface ScanPhoto {
   uri: string;
@@ -29,6 +31,11 @@ export const useChat = () => {
   const applyResponse = (idx: number, data: any) => {
     if (data.user_message) updateMessage(idx, data.user_message);
     addMessage(data.assistant_message);
+    // Vibración de éxito cuando la respuesta registró comida o ejercicio.
+    const ext = data.assistant_message?.extracted_data;
+    if ((ext?.extracted_foods?.length ?? 0) + (ext?.extracted_exercises?.length ?? 0) > 0) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
     const d = data.daily_update;
     updateDailyProgress({
       caloriesConsumed: d.calories_consumed,
@@ -54,6 +61,7 @@ export const useChat = () => {
       applyResponse(idx, data);
     } catch (error) {
       console.error('sendMessage failed', error);
+      showToast('No se pudo enviar el mensaje. Revisa tu conexión e intenta de nuevo.');
     } finally {
       setAiTyping(false);
     }

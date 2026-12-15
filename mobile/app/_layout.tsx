@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import type React from 'react';
 import { Stack, router, useSegments, ThemeProvider as NavThemeProvider, DarkTheme, DefaultTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '../src/services/network';
 import {
@@ -85,20 +86,22 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <ThemedNavigation>
-          <AuthGuard />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(tabs)" />
-          </Stack>
-          <BootOffline />
-          <Toaster />
-          <ConnectionWatcher />
-          <SessionExpiredDialog />
-        </ThemedNavigation>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider>
+          <ThemedNavigation>
+            <AuthGuard />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="(tabs)" />
+            </Stack>
+            <BootOffline />
+            <Toaster />
+            <ConnectionWatcher />
+            <SessionExpiredDialog />
+          </ThemedNavigation>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -9,6 +9,7 @@ import { useVoiceRecorder, MAX_RECORDING_SECONDS, type VoiceError } from '../../
 import type { ScanPhoto } from '../../hooks/useChat';
 import type { InputMode } from './constants';
 import { useColors } from '../../context/ThemeContext';
+import { useAndroidBack } from '../../hooks/useAndroidBack';
 import { ON_VOLT } from '../../theme/colors';
 import { PLACEHOLDERS } from './constants';
 
@@ -104,6 +105,12 @@ export function ChatInput({
 
   const voice = useVoiceRecorder(transcribe);
 
+  // Android: atrás mientras se graba cancela la nota de voz (como la ✕).
+  useAndroidBack(() => {
+    voice.cancel();
+    return true;
+  }, voice.recording);
+
   // Clear reviewing state when input is emptied.
   useEffect(() => {
     if (!value.trim()) setReviewing(false);
@@ -179,6 +186,8 @@ export function ChatInput({
         >
           <Pressable
             onPress={voice.cancel}
+            accessibilityRole="button"
+            accessibilityLabel="Cancelar la nota de voz"
             className="h-10 w-10 rounded-full items-center justify-center"
           >
             <Text style={{ color: colors.danger, fontSize: 20, fontWeight: '600' }}>✕</Text>
@@ -220,6 +229,8 @@ export function ChatInput({
 
           <Pressable
             onPress={voice.stop}
+            accessibilityRole="button"
+            accessibilityLabel="Terminar y transcribir"
             className="h-10 w-10 rounded-full bg-volt items-center justify-center"
           >
             <Text style={{ color: ON_VOLT, fontSize: 18, fontWeight: '700' }}>✓</Text>
@@ -267,6 +278,9 @@ export function ChatInput({
                 voice.setError(null);
                 setScanError(null);
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar aviso"
+              hitSlop={8}
               className="p-0.5 -m-0.5"
             >
               <Text style={{ color: notice.textColor, fontSize: 14, fontWeight: '600' }}>✕</Text>
@@ -277,11 +291,13 @@ export function ChatInput({
 
       {/* Mode toggle — hidden while transcribing */}
       {!transcribing && (
-        <View className="mb-1.5 ml-1 flex-row self-start rounded-full bg-line-2 p-0.5">
+        <View className="mb-1.5 ml-1 flex-row self-start rounded-full bg-line-2 p-0.5" accessibilityRole="radiogroup">
           {MODES.map((m) => (
             <Pressable
               key={m.key}
               onPress={() => onModeChange(m.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: mode === m.key }}
               className="rounded-full px-2.5 py-[3px]"
               style={{ backgroundColor: mode === m.key ? colors.card : 'transparent' }}
             >
@@ -362,6 +378,9 @@ export function ChatInput({
           <Pressable
             onPress={send}
             disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel="Enviar"
+            accessibilityState={{ disabled: !!disabled }}
             className="h-10 w-10 rounded-full bg-volt items-center justify-center"
             style={{ opacity: disabled ? 0.45 : 1 }}
           >
@@ -371,6 +390,9 @@ export function ChatInput({
           <Pressable
             onPress={voice.start}
             disabled={disabled || transcribing}
+            accessibilityRole="button"
+            accessibilityLabel="Grabar nota de voz"
+            accessibilityState={{ disabled: !!(disabled || transcribing) }}
             className="h-10 w-10 rounded-full bg-ink items-center justify-center"
             style={{ opacity: disabled || transcribing ? 0.45 : 1 }}
           >
