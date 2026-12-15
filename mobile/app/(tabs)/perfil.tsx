@@ -18,6 +18,7 @@ import type { UserProfile } from '../../src/types';
 import { useColors, useTheme, type AppearancePref } from '../../src/context/ThemeContext';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { showToast } from '../../src/stores/useToast';
+import { useAndroidBack } from '../../src/hooks/useAndroidBack';
 
 type Draft = { age: string; weight: string; height: string; gender: string; goal: string; activity: string };
 type Errors = Partial<Record<keyof Draft, string>>;
@@ -38,6 +39,12 @@ export default function PerfilScreen() {
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // Android: atrás mientras se edita cancela la edición (como "Cancelar").
+  useAndroidBack(() => {
+    setDraft(null);
+    return true;
+  }, draft !== null);
 
   const profile = user?.profile;
   if (!user || !profile) return null;

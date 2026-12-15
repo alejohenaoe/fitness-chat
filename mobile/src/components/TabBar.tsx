@@ -1,4 +1,5 @@
-import { View, Text, Pressable } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View, Text, Pressable, Keyboard, Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useColors } from '../context/ThemeContext';
@@ -35,6 +36,21 @@ function TabIcon({ name, color }: { name: string; color: string }) {
 /** Barra de pestañas de las maquetas: la pestaña activa lleva una píldora volt detrás del ícono. */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const colors = useColors();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  // Android sube la barra junto con el teclado y quedaba encima del campo del chat:
+  // se esconde mientras el teclado está abierto (como `tabBarHideOnKeyboard`).
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  if (keyboardOpen) return null;
 
   return (
     <View

@@ -1,10 +1,14 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
+import { View, Text, Pressable, Modal, ScrollView, Platform, useWindowDimensions } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../../stores/useAppStore';
 import { useColors } from '../../context/ThemeContext';
 import { showToast } from '../../stores/useToast';
 import { Toaster } from '../Toaster';
+import { SwipeRow, TrashIcon } from './LogRow';
 import { useLogManager } from '../../hooks/useLogManager';
 import { buildDayRows } from '../../utils/dayRows';
 import { targetsOf } from '../../utils/targets';
@@ -29,6 +33,9 @@ export function DayScore() {
   const [flashBurn, setFlashBurn] = useState(false);
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const reduceMotion = useReducedMotion();
+  // Con letra grande del sistema el detalle se apila (si no, los textos se montan unos sobre otros).
+  const bigText = useWindowDimensions().fontScale >= 1.2;
 
   const goals = targetsOf(user?.profile);
   const target = goals.kcal;
@@ -66,6 +73,7 @@ export function DayScore() {
     setDeleting(id);
     try {
       await action();
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       showToast(done);
     } catch {
       showToast('No se pudo borrar. Intenta de nuevo.');
@@ -79,6 +87,9 @@ export function DayScore() {
       {/* Compact bar */}
       <Pressable
         onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${over ? 'Te pasaste por' : 'Quedan'} ${formatKcal(Math.abs(remaining))} kilocalorías hoy`}
+        accessibilityHint="Abre el detalle del día y tus registros"
         className="mx-2.5 mt-1 h-12 rounded-[14px] bg-night flex-row items-center pl-3.5 pr-3 gap-2.5"
       >
         <Text className="font-num-semibold text-[11px] uppercase text-night-muted">
@@ -114,10 +125,11 @@ export function DayScore() {
       <Modal
         visible={open}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setOpen(false)}
       >
-        <View style={{ flex: 1 }}>
+        {/* Los gestos (deslizar para borrar) necesitan su propia raíz dentro de un Modal. */}
+        <GestureHandlerRootView style={{ flex: 1 }}>
           {/* Backdrop */}
           <Pressable
             style={{
@@ -126,25 +138,26 @@ export function DayScore() {
               backgroundColor: colors.scrim,
             }}
             onPress={() => setOpen(false)}
+            accessibilityLabel="Cerrar"
           />
           {/* Panel */}
           <View style={{ paddingTop: insets.top }}>
             <View className="mx-2.5 mt-1 bg-night rounded-[20px] px-[18px] pb-3 pt-3.5">
               {/* Header (tap to close) */}
-              <Pressable onPress={() => setOpen(false)}>
-                <View className="flex-row items-end justify-between gap-3">
+              <Pressable onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Ocultar detalle del día">
+                <View className={bigText ? 'gap-2' : 'flex-row items-end justify-between gap-3'}>
                   <View>
                     <Text className="font-num-semibold text-[12px] uppercase text-night-muted">
                       {over ? 'Te pasaste por' : 'Quedan hoy'}
                     </Text>
                     <View className="flex-row items-baseline gap-1">
-                      <Text className="font-num-bold text-[60px] leading-[0.9] text-night-ink">
+                      <Text className={`font-num-bold text-[60px] text-night-ink ${bigText ? '' : 'leading-[0.9]'}`}>
                         {formatKcal(Math.abs(remaining))}
                       </Text>
                       <Text className="font-num-semibold text-[18px] text-night-muted"> kcal</Text>
                     </View>
                   </View>
-                  <View className="items-end gap-[3px] pb-1">
+                  <View className={bigText ? 'flex-row flex-wrap gap-x-4 gap-y-1' : 'items-end gap-[3px] pb-1'}>
                     {[
                       ['Meta', formatKcal(target)],
                       ['Comido', formatKcal(dailyProgress.caloriesConsumed)],
@@ -162,7 +175,7 @@ export function DayScore() {
                 <View className="mt-3.5 flex-row gap-3">
                   {macros.map(({ value, goal, ...m }) => (
                     <View key={m.key} className="flex-1">
-                      <View className="flex-row justify-between mb-1">
+                      <View className={bigText ? 'mb-1' : 'flex-row justify-between mb-1'}>
                         <Text className="text-xs text-night-text">{m.label}</Text>
                         <Text className="text-xs text-night-text">
                           <Text className="font-num-semibold text-sm text-night-ink">{Math.round(value)}</Text>
@@ -189,79 +202,94 @@ export function DayScore() {
 
               {/* Entry list */}
               {rows.length > 0 && (
-                <ScrollView
-                  className="mt-2.5 border-t border-night-track"
-                  style={{ maxHeight: 300 }}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {rows.map((row) => {
-                    const expandable = row.kind === 'meal' && row.items.length > 1;
-                    const expanded = openRow === row.key;
-                    return (
-                      <View key={row.key} className="border-b border-night-rule">
-                        <View className="flex-row items-center gap-2.5 py-[9px]">
-                          <Text className="font-num w-[36px] text-sm text-night-muted">
-                            {formatClockTime(row.time)}
-                          </Text>
-                          <Text className="flex-1 text-sm text-night-ink" numberOfLines={1}>
-                            {row.label}
-                          </Text>
-                          <Text
-                            className={`font-num text-base font-semibold ${row.kind === 'exercise' ? 'text-volt' : 'text-night-ink'}`}
-                          >
-                            {row.kind === 'exercise' ? '−' : ''}{formatKcal(row.kcal)}
-                          </Text>
-                          {expandable ? (
-                            <Pressable
-                              onPress={() => setOpenRow(expanded ? null : row.key)}
-                              className="h-[26px] w-[26px] items-center justify-center rounded-lg"
-                            >
-                              <Text className="text-night-icon text-sm">{expanded ? '▴' : '▾'}</Text>
-                            </Pressable>
-                          ) : (
-                            <Pressable
-                              disabled={deleting !== null}
-                              onPress={() =>
-                                row.kind === 'meal'
-                                  ? remove(row.key, () => deleteMeal(row.items[0].id!), 'Registro borrado')
-                                  : remove(row.key, () => deleteExercise(row.item.id!), 'Registro borrado')
-                              }
-                              className="h-[26px] w-[26px] items-center justify-center rounded-lg"
-                              style={{ opacity: deleting !== null ? 0.4 : 1 }}
-                            >
-                              <Text className="text-night-icon text-sm">✕</Text>
-                            </Pressable>
+                <>
+                  <Text className="mt-2 text-center text-[12px] text-night-muted">
+                    {Platform.OS === 'ios'
+                      ? 'Desliza un registro a la izquierda para borrarlo'
+                      : 'Desliza un registro hacia un lado para borrarlo'}
+                  </Text>
+                  <ScrollView
+                    className="mt-1.5 border-t border-night-track"
+                    style={{ maxHeight: 300 }}
+                    showsVerticalScrollIndicator={false}
+                  >
+                    {rows.map((row) => {
+                      const expandable = row.kind === 'meal' && row.items.length > 1;
+                      const expanded = openRow === row.key;
+                      const kcal = `${row.kind === 'exercise' ? '−' : ''}${formatKcal(row.kcal)}`;
+                      const time = formatClockTime(row.time);
+                      const deleteRow = () =>
+                        row.kind === 'meal'
+                          ? remove(row.key, async () => {
+                              for (const item of row.items) await deleteMeal(item.id!);
+                            }, 'Registro borrado')
+                          : remove(row.key, () => deleteExercise(row.item.id!), 'Registro borrado');
+                      return (
+                        <View key={row.key} className="border-b border-night-rule">
+                          <View className="flex-row items-center bg-night">
+                            <View className="flex-1 overflow-hidden">
+                              <SwipeRow
+                                label={row.label}
+                                a11yLabel={`${time}, ${row.label}, ${kcal} kilocalorías`}
+                                disabled={deleting !== null}
+                                onDelete={deleteRow}
+                              >
+                                <Text className="font-num w-[36px] text-sm text-night-muted">{time}</Text>
+                                <Text className="flex-1 text-sm text-night-ink" numberOfLines={1}>
+                                  {row.label}
+                                </Text>
+                                <Text
+                                  className={`font-num text-base font-semibold ${row.kind === 'exercise' ? 'text-volt' : 'text-night-ink'}`}
+                                >
+                                  {kcal}
+                                </Text>
+                              </SwipeRow>
+                            </View>
+                            {expandable && (
+                              <Pressable
+                                onPress={() => setOpenRow(expanded ? null : row.key)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Ver ingredientes"
+                                accessibilityState={{ expanded }}
+                                hitSlop={6}
+                                className="ml-1 h-8 w-8 items-center justify-center rounded-lg"
+                              >
+                                <Text className="text-night-icon text-sm">{expanded ? '▴' : '▾'}</Text>
+                              </Pressable>
+                            )}
+                          </View>
+                          {expandable && expanded && (
+                            <View className="pb-2 pl-12">
+                              {row.items.map((item) => (
+                                <View key={item.id} className="flex-row items-center gap-2.5">
+                                  <Text className="flex-1 text-[13px] text-night-text" numberOfLines={1}>
+                                    {item.name}
+                                  </Text>
+                                  <Text className="font-num text-sm text-night-ink">{formatKcal(item.calories)}</Text>
+                                  <Pressable
+                                    disabled={deleting !== null}
+                                    onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!), `${item.name} borrado`)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Borrar ${item.name}`}
+                                    className="h-8 w-8 items-center justify-center rounded-lg"
+                                    style={{ opacity: deleting !== null ? 0.4 : 1 }}
+                                  >
+                                    <TrashIcon color={colors.nightIcon} />
+                                  </Pressable>
+                                </View>
+                              ))}
+                            </View>
                           )}
                         </View>
-                        {expandable && expanded && (
-                          <View className="pb-2 pl-12">
-                            {row.items.map((item) => (
-                              <View key={item.id} className="flex-row items-center gap-2.5 py-1">
-                                <Text className="flex-1 text-[13px] text-night-text" numberOfLines={1}>
-                                  {item.name}
-                                </Text>
-                                <Text className="font-num text-sm text-night-ink">{formatKcal(item.calories)}</Text>
-                                <Pressable
-                                  disabled={deleting !== null}
-                                  onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!), `${item.name} borrado`)}
-                                  className="h-[26px] w-[26px] items-center justify-center rounded-lg"
-                                  style={{ opacity: deleting !== null ? 0.4 : 1 }}
-                                >
-                                  <Text className="text-night-icon text-sm">✕</Text>
-                                </Pressable>
-                              </View>
-                            ))}
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-                </ScrollView>
+                      );
+                    })}
+                  </ScrollView>
+                </>
               )}
             </View>
           </View>
           <Toaster mirror />
-        </View>
+        </GestureHandlerRootView>
       </Modal>
     </>
   );

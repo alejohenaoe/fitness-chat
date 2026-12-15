@@ -15,6 +15,8 @@ import type { InputMode } from '../../src/components/chat/constants';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { Skeleton, SkeletonBlock } from '../../src/components/Skeleton';
 import { useOnline } from '../../src/services/network';
+import { useAndroidBack } from '../../src/hooks/useAndroidBack';
+import { showToast } from '../../src/stores/useToast';
 
 export default function HoyScreen() {
   const { sendMessage, sendScan, messages, isTyping } = useChat();
@@ -22,6 +24,16 @@ export default function HoyScreen() {
   const online = useOnline();
   const [inputMode, setInputMode] = useState<InputMode>('register');
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const lastBack = useRef(0);
+
+  // Android: en Hoy, el primer atrás avisa y el segundo (antes de 2 s) sale de la app.
+  useAndroidBack(() => {
+    const now = Date.now();
+    if (now - lastBack.current < 2000) return false;
+    lastBack.current = now;
+    showToast('Toca atrás otra vez para salir de la app');
+    return true;
+  });
 
   const target = targetsOf(user?.profile).kcal;
   const remaining = useMemo(
