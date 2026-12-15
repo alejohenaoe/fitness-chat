@@ -15,6 +15,7 @@ import { requestErrorMessage } from '../../src/utils/errors';
 import { ACTIVITY, GENDERS, GOALS, labelOf, type ProfileOption } from '../../src/constants/profileOptions';
 import { toNumber, validateGoals, validateMeasures } from '../../src/utils/profileValidation';
 import type { UserProfile } from '../../src/types';
+import { useColors, useTheme, type AppearancePref } from '../../src/context/ThemeContext';
 
 type Draft = { age: string; weight: string; height: string; gender: string; goal: string; activity: string };
 type Errors = Partial<Record<keyof Draft, string>>;
@@ -180,6 +181,8 @@ export default function PerfilScreen() {
             </>
           )}
 
+          <AppearanceSection />
+
           <View>
             <SectionTitle>Cuenta</SectionTitle>
             <AccountRow label="Cerrar sesión" busy={loggingOut} onPress={handleLogout} />
@@ -197,16 +200,17 @@ export default function PerfilScreen() {
 
 /** Tarjeta oscura con la meta diaria y el reparto de macros. */
 function GoalsCard({ profile, note }: { profile: UserProfile; note?: string }) {
+  const colors = useColors();
   const macros = [
     ['Proteína', 'bg-protein', profile.protein_target_g],
     ['Carbohidratos', 'bg-carbs', profile.carbs_target_g],
     ['Grasas', 'bg-fat', profile.fat_target_g],
   ] as const;
   return (
-    <View className="rounded-[20px] bg-ink p-[18px]">
+    <View className="rounded-[20px] bg-night p-[18px]">
       <Text className="font-num-semibold text-[12.5px] uppercase tracking-[1.5px] text-night-muted">Meta diaria</Text>
       <View className="flex-row items-baseline">
-        <Text className="font-num-bold text-[66px] leading-[66px] text-paper">{formatKcal(profile.daily_calorie_target)}</Text>
+        <Text className="font-num-bold text-[66px] leading-[66px] text-night-ink">{formatKcal(profile.daily_calorie_target)}</Text>
         <Text className="ml-1 font-num-semibold text-[20px] text-night-muted">kcal</Text>
       </View>
       <View className="mb-3 mt-4 h-2 flex-row gap-0.5 overflow-hidden rounded-lg">
@@ -219,8 +223,8 @@ function GoalsCard({ profile, note }: { profile: UserProfile; note?: string }) {
           <View key={label} className="flex-row items-end">
             <View className={`mb-[6px] mr-2 h-[9px] w-[9px] rounded-full ${color}`} />
             <Text className="font-sans text-[14.5px] text-night-text">{label}</Text>
-            <Leader color="#4A4D55" />
-            <Text className="font-num-semibold text-lg leading-[20px] text-paper">{grams} g</Text>
+            <Leader color={colors.nightLeader} />
+            <Text className="font-num-semibold text-lg leading-[20px] text-night-ink">{grams} g</Text>
           </View>
         ))}
       </View>
@@ -234,12 +238,13 @@ function GoalsCard({ profile, note }: { profile: UserProfile; note?: string }) {
 
 function Notice({ tone, children }: { tone: 'ok' | 'danger'; children: React.ReactNode }) {
   const ok = tone === 'ok';
+  const colors = useColors();
   return (
     <View
       accessibilityLiveRegion="polite"
       className={`flex-row items-start gap-2 rounded-xl px-3 py-2.5 ${ok ? 'bg-volt-soft' : 'bg-danger-soft'}`}
     >
-      {ok && <Ionicons name="checkmark" size={16} color="#3D5200" style={{ marginTop: 1 }} />}
+      {ok && <Ionicons name="checkmark" size={16} color={colors.voltInk} style={{ marginTop: 1 }} />}
       <Text className={`flex-1 font-sans text-[13.5px] leading-[19px] ${ok ? 'text-volt-ink' : 'text-danger-ink'}`}>{children}</Text>
     </View>
   );
@@ -276,11 +281,12 @@ function NumField({
 
 function Segmented({
   label, options, value, error, onChange,
-}: { label: string; options: ProfileOption[]; value: string; error?: string; onChange: (v: string) => void }) {
+}: { label?: string; options: ProfileOption[]; value: string; error?: string; onChange: (v: string) => void }) {
+  const colors = useColors();
   return (
     <View>
-      <Text className="mb-1 font-sans-semibold text-[13px] text-ink-2">{label}</Text>
-      <View className="flex-row rounded-xl bg-line-2 p-[3px]" accessibilityRole="radiogroup">
+      {label ? <Text className="mb-1 font-sans-semibold text-[13px] text-ink-2">{label}</Text> : null}
+      <View className="flex-row rounded-xl bg-line-2 p-[3px]" accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map((o) => {
           const on = value === o.value;
           return (
@@ -289,10 +295,10 @@ function Segmented({
               onPress={() => onChange(o.value)}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
-              className="flex-1 items-center rounded-[9px] py-2"
-              style={on ? { backgroundColor: '#FFFFFF', shadowColor: '#16181D', shadowOpacity: 0.12, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : undefined}
+              className="min-h-[38px] flex-1 items-center justify-center rounded-[9px] py-2"
+              style={on ? { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : undefined}
             >
-              <Text className="font-sans-semibold text-sm" style={{ color: on ? '#16181D' : '#76756E' }}>{o.label}</Text>
+              <Text className="font-sans-semibold text-sm" style={{ color: on ? colors.ink : colors.muted }}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -305,10 +311,11 @@ function Segmented({
 function Choices({
   label, options, value, error, onChange,
 }: { label: string; options: ProfileOption[]; value: string; error?: string; onChange: (v: string) => void }) {
+  const colors = useColors();
   return (
     <View>
       <Text className="mb-1 font-sans-semibold text-[13px] text-ink-2">{label}</Text>
-      <View className="gap-2" accessibilityRole="radiogroup">
+      <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map((o) => {
           const on = value === o.value;
           return (
@@ -318,15 +325,15 @@ function Choices({
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               className="flex-row items-center rounded-xl border px-4 py-3"
-              style={{ borderColor: on ? '#16181D' : '#E2DFD6', backgroundColor: on ? '#16181D' : '#FFFFFF' }}
+              style={{ borderColor: on ? colors.ink : colors.line, backgroundColor: on ? colors.night : colors.card }}
             >
               <View className="flex-1">
-                <Text className="font-sans-semibold text-[15px]" style={{ color: on ? '#F6F5F1' : '#16181D' }}>{o.label}</Text>
+                <Text className="font-sans-semibold text-[15px]" style={{ color: on ? colors.nightInk : colors.ink }}>{o.label}</Text>
                 {o.detail && (
-                  <Text className="mt-0.5 font-sans text-[13px]" style={{ color: on ? '#A9ABB0' : '#76756E' }}>{o.detail}</Text>
+                  <Text className="mt-0.5 font-sans text-[13px]" style={{ color: on ? colors.nightMuted : colors.muted }}>{o.detail}</Text>
                 )}
               </View>
-              {on && <Ionicons name="checkmark" size={18} color="#C6F432" />}
+              {on && <Ionicons name="checkmark" size={18} color={colors.volt} />}
             </Pressable>
           );
         })}
@@ -339,6 +346,7 @@ function Choices({
 function PrimaryButton({
   children, busy, onPress, danger,
 }: { children: React.ReactNode; busy?: boolean; onPress: () => void; danger?: boolean }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -348,13 +356,14 @@ function PrimaryButton({
       className={`min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl ${danger ? 'bg-danger' : 'bg-ink'}`}
       style={{ opacity: busy ? 0.75 : 1 }}
     >
-      {busy && <ActivityIndicator color="#FFFFFF" size="small" />}
-      <Text className="font-sans-bold text-base text-white">{children}</Text>
+      {busy && <ActivityIndicator color={colors.paper} size="small" />}
+      <Text className="font-sans-bold text-base text-paper">{children}</Text>
     </Pressable>
   );
 }
 
 function AccountRow({ label, danger, busy, onPress }: { label: string; danger?: boolean; busy?: boolean; onPress: () => void }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -363,14 +372,37 @@ function AccountRow({ label, danger, busy, onPress }: { label: string; danger?: 
       className="flex-row items-center justify-between border-b border-line py-3 active:opacity-60"
     >
       <Text className={`font-sans-semibold text-[15px] ${danger ? 'text-danger' : 'text-ink'}`}>{label}</Text>
-      {busy ? <ActivityIndicator size="small" color="#16181D" /> : <Ionicons name="chevron-forward" size={16} color="#76756E" />}
+      {busy ? <ActivityIndicator size="small" color={colors.ink} /> : <Ionicons name="chevron-forward" size={16} color={colors.muted} />}
     </Pressable>
+  );
+}
+
+const APPEARANCE: { value: AppearancePref; label: string }[] = [
+  { value: 'system', label: 'Sistema' },
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+];
+
+/** Sistema / Claro / Oscuro. Se guarda en el teléfono, no en la cuenta. */
+function AppearanceSection() {
+  const { preference, setPreference } = useTheme();
+  return (
+    <View>
+      <SectionTitle>Apariencia</SectionTitle>
+      <Segmented
+        options={APPEARANCE}
+        value={preference}
+        onChange={(v) => setPreference(v as AppearancePref)}
+      />
+      <Text className="mt-2 font-sans text-[13px] text-muted">Sistema sigue el modo claro u oscuro de tu teléfono.</Text>
+    </View>
   );
 }
 
 /** Hoja inferior para eliminar la cuenta: pide la contraseña y aclara que no se puede deshacer. */
 function DeleteAccountSheet({ visible, onClose, onDeleted }: { visible: boolean; onClose: () => void; onDeleted: () => void }) {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -403,13 +435,13 @@ function DeleteAccountSheet({ visible, onClose, onDeleted }: { visible: boolean;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Pressable className="flex-1" style={{ backgroundColor: 'rgba(246,245,241,0.6)' }} onPress={close} accessibilityLabel="Cerrar" />
+        <Pressable className="flex-1" style={{ backgroundColor: colors.scrim }} onPress={close} accessibilityLabel="Cerrar" />
         <View
           accessibilityViewIsModal
           className="gap-3.5 rounded-t-[20px] bg-paper px-[22px] pt-[18px]"
           style={{
             paddingBottom: Math.max(insets.bottom, 22),
-            shadowColor: '#16181D', shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: -6 }, elevation: 12,
+            shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 20, shadowOffset: { width: 0, height: -6 }, elevation: 12,
           }}
         >
           <Text className="font-num-bold text-2xl uppercase leading-[26px] text-ink" accessibilityRole="header">Eliminar cuenta</Text>

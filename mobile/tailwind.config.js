@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 module.exports = {
   content: [
     './app/**/*.{js,jsx,ts,tsx}',
@@ -18,51 +20,32 @@ module.exports = {
         'num-bold': ['BarlowCondensed_700Bold'],
       },
       colors: {
-        // Paleta del "Marcador" — claro
-        paper: '#F6F5F1',
-        card: '#FFFFFF',
-        ink: {
-          DEFAULT: '#16181D',
-          2: '#4A4C52',
-        },
-        muted: '#76756E',
-        line: {
-          DEFAULT: '#E2DFD6',
-          2: '#EDEBE4',
-        },
-        leader: '#C9C5B9',
-        'leader-soft': '#D3D0C6',
-        volt: {
-          DEFAULT: '#C6F432',
-          ink: '#3D5200',
-          soft: '#EEF9C8',
-        },
-        protein: '#E8664A',
-        carbs: '#E3A21A',
-        fat: '#237A84',
-        danger: {
-          DEFAULT: '#C2412D',
-          soft: '#FBE3DD',
-          ink: '#7A2414',
-        },
-        // Superficie oscura del marcador
+        // Paleta del "Marcador" en claro y oscuro: las cifras están en src/theme/colors.ts
+        // y llegan como variables CSS desde la vista raíz (ThemeProvider).
+        paper: v('paper'),
+        card: v('card'),
+        ink: { DEFAULT: v('ink'), 2: v('ink-2') },
+        muted: v('muted'),
+        line: { DEFAULT: v('line'), 2: v('line-2') },
+        leader: v('leader'),
+        'leader-soft': v('leader-soft'),
+        volt: { DEFAULT: v('volt'), ink: v('volt-ink'), soft: v('volt-soft') },
+        'on-volt': '#16181D',
+        protein: v('protein'),
+        carbs: v('carbs'),
+        fat: v('fat'),
+        danger: { DEFAULT: v('danger'), soft: v('danger-soft'), ink: v('danger-ink') },
+        // Superficie oscura del marcador, la tarjeta de metas y los avisos
         night: {
-          text: '#C9CACD',
-          muted: '#A9ABB0',
-          track: '#33363D',
-          rule: '#2A2D33',
-          panel: '#22252B',
+          DEFAULT: v('night'),
+          ink: v('night-ink'),
+          text: v('night-text'),
+          muted: v('night-muted'),
+          icon: v('night-icon'),
+          track: v('night-track'),
+          rule: v('night-rule'),
         },
-        // Paleta oscura (nueva — dark mode)
-        dark: {
-          bg: '#16181D',
-          card: '#22252B',
-          ink: '#F6F5F1',
-          'ink-2': '#C9CACD',
-          muted: '#A9ABB0',
-          line: '#2A2D33',
-          'line-2': '#33363D',
-        },
+        skel: v('skel'),
       },
     },
   },

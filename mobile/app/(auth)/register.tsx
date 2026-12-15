@@ -7,6 +7,7 @@ import { Link, router } from 'expo-router';
 import { useAppStore } from '../../src/stores/useAppStore';
 import api from '../../src/services/api';
 import { GOALS, ACTIVITY, GENDERS } from '../../src/constants/profileOptions';
+import { useColors } from '../../src/context/ThemeContext';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -29,6 +30,7 @@ const EMPTY: FormData = {
 };
 
 export default function RegisterScreen() {
+  const colors = useColors();
   const setAuth = useAppStore((s) => s.setAuth);
   const [step, setStep] = useState<Step>(1);
   const [form, setForm] = useState<FormData>(EMPTY);
@@ -160,7 +162,7 @@ export default function RegisterScreen() {
             disabled={loading}
           >
             {loading
-              ? <ActivityIndicator color="#F6F5F1" />
+              ? <ActivityIndicator color={colors.paper} />
               : <Text className="font-sans-semibold text-paper text-base">
                   {step === 3 ? 'Crear cuenta' : 'Continuar'}
                 </Text>}
@@ -172,7 +174,7 @@ export default function RegisterScreen() {
             className="bg-volt rounded-xl py-4 items-center mt-6 active:opacity-80"
             onPress={() => router.replace('/(tabs)/hoy')}
           >
-            <Text className="font-sans-semibold text-volt-ink text-base">Empezar</Text>
+            <Text className="font-sans-semibold text-on-volt text-base">Empezar</Text>
           </TouchableOpacity>
         )}
 
@@ -201,10 +203,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function Input(props: React.ComponentProps<typeof TextInput>) {
+  const colors = useColors();
   return (
     <TextInput
       className="bg-card border border-line rounded-xl px-4 py-3 font-sans text-ink text-base"
-      placeholderTextColor="#76756E"
+      placeholderTextColor={colors.muted}
       {...props}
     />
   );

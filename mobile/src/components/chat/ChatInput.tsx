@@ -8,6 +8,8 @@ import api from '../../services/api';
 import { useVoiceRecorder, MAX_RECORDING_SECONDS, type VoiceError } from '../../hooks/useVoiceRecorder';
 import type { ScanPhoto } from '../../hooks/useChat';
 import type { InputMode } from './constants';
+import { useColors } from '../../context/ThemeContext';
+import { ON_VOLT } from '../../theme/colors';
 import { PLACEHOLDERS } from './constants';
 
 const MODES: { key: InputMode; label: string }[] = [
@@ -36,6 +38,7 @@ const formatClock = (s: number) =>
   `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 function PulsingDot() {
+  const colors = useColors();
   const anim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     Animated.loop(
@@ -53,7 +56,7 @@ function PulsingDot() {
         width: 9,
         height: 9,
         borderRadius: 5,
-        backgroundColor: '#C2412D',
+        backgroundColor: colors.danger,
       }}
     />
   );
@@ -72,6 +75,7 @@ export function ChatInput({
   mode: InputMode;
   onModeChange: (mode: InputMode) => void;
 }) {
+  const colors = useColors();
   const [value, setValue] = useState('');
   const [inputHeight, setInputHeight] = useState(40);
   const [transcribing, setTranscribing] = useState(false);
@@ -177,7 +181,7 @@ export function ChatInput({
             onPress={voice.cancel}
             className="h-10 w-10 rounded-full items-center justify-center"
           >
-            <Text style={{ color: '#C2412D', fontSize: 20, fontWeight: '600' }}>✕</Text>
+            <Text style={{ color: colors.danger, fontSize: 20, fontWeight: '600' }}>✕</Text>
           </Pressable>
 
           <PulsingDot />
@@ -199,7 +203,7 @@ export function ChatInput({
                 style={{
                   width: 3,
                   height: Math.max(3, Math.round(3 + l * 25)),
-                  backgroundColor: '#16181D',
+                  backgroundColor: colors.ink,
                   opacity: 0.35 + 0.65 * (i / voice.levels.length),
                   borderRadius: 3,
                 }}
@@ -209,7 +213,7 @@ export function ChatInput({
 
           {/* Timer */}
           <Text
-            style={{ fontFamily: 'BarlowCondensed_600SemiBold', fontSize: 17, color: '#16181D', width: 38, textAlign: 'right' }}
+            style={{ fontFamily: 'BarlowCondensed_600SemiBold', fontSize: 17, color: colors.ink, width: 38, textAlign: 'right' }}
           >
             {formatClock(voice.seconds)}
           </Text>
@@ -218,7 +222,7 @@ export function ChatInput({
             onPress={voice.stop}
             className="h-10 w-10 rounded-full bg-volt items-center justify-center"
           >
-            <Text style={{ color: '#16181D', fontSize: 18, fontWeight: '700' }}>✓</Text>
+            <Text style={{ color: ON_VOLT, fontSize: 18, fontWeight: '700' }}>✓</Text>
           </Pressable>
         </View>
 
@@ -231,11 +235,11 @@ export function ChatInput({
 
   // ── Notice banner (error or review) ──────────────────────────────────────
   const notice = voice.error
-    ? { bg: '#FBE3DD', textColor: '#7A2414', text: VOICE_ERRORS[voice.error] }
+    ? { bg: colors.dangerSoft, textColor: colors.dangerInk, text: VOICE_ERRORS[voice.error] }
     : scanError
-      ? { bg: '#FBE3DD', textColor: '#7A2414', text: SCAN_ERRORS[scanError] }
+      ? { bg: colors.dangerSoft, textColor: colors.dangerInk, text: SCAN_ERRORS[scanError] }
       : reviewing
-      ? { bg: '#EEF9C8', textColor: '#3D5200', text: 'Revisa el texto antes de enviarlo' }
+      ? { bg: colors.voltSoft, textColor: colors.voltInk, text: 'Revisa el texto antes de enviarlo' }
       : null;
 
   return (
@@ -279,11 +283,11 @@ export function ChatInput({
               key={m.key}
               onPress={() => onModeChange(m.key)}
               className="rounded-full px-2.5 py-[3px]"
-              style={{ backgroundColor: mode === m.key ? '#FFFFFF' : 'transparent' }}
+              style={{ backgroundColor: mode === m.key ? colors.card : 'transparent' }}
             >
               <Text
                 className="text-xs font-semibold leading-[1.4]"
-                style={{ color: mode === m.key ? '#16181D' : '#76756E', fontFamily: 'Barlow_600SemiBold' }}
+                style={{ color: mode === m.key ? colors.ink : colors.muted, fontFamily: 'Barlow_600SemiBold' }}
               >
                 {m.label}
               </Text>
@@ -306,7 +310,7 @@ export function ChatInput({
             className="h-10 w-10 rounded-full items-center justify-center"
             style={{ opacity: disabled || transcribing ? 0.45 : 1 }}
           >
-            <Ionicons name="camera-outline" size={22} color="#4A4C52" />
+            <Ionicons name="camera-outline" size={22} color={colors.ink2} />
           </Pressable>
         )}
 
@@ -315,9 +319,9 @@ export function ChatInput({
             style={{ flex: 1, height: 40, alignItems: 'center', flexDirection: 'row', gap: 10, paddingHorizontal: 8 }}
           >
             <View
-              style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2.5, borderColor: '#E2DFD6', borderTopColor: '#16181D' }}
+              style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2.5, borderColor: colors.line, borderTopColor: colors.ink }}
             />
-            <Text style={{ color: '#76756E', fontSize: 16, fontFamily: 'Barlow_400Regular' }}>
+            <Text style={{ color: colors.muted, fontSize: 16, fontFamily: 'Barlow_400Regular' }}>
               Transcribiendo…
             </Text>
           </View>
@@ -331,7 +335,7 @@ export function ChatInput({
               if (voice.error) voice.setError(null);
             }}
             placeholder={PLACEHOLDERS[mode]}
-            placeholderTextColor="#76756E"
+            placeholderTextColor={colors.muted}
             onContentSizeChange={(e) => {
               const h = Math.min(e.nativeEvent.contentSize.height, MAX_INPUT_HEIGHT);
               setInputHeight(Math.max(40, h));
@@ -344,7 +348,7 @@ export function ChatInput({
               paddingBottom: Platform.OS === 'ios' ? 10 : 8,
               fontSize: 16,
               lineHeight: 22,
-              color: '#16181D',
+              color: colors.ink,
               fontFamily: 'Barlow_400Regular',
             }}
             returnKeyType="send"
@@ -361,7 +365,7 @@ export function ChatInput({
             className="h-10 w-10 rounded-full bg-volt items-center justify-center"
             style={{ opacity: disabled ? 0.45 : 1 }}
           >
-            <Text className="text-ink font-bold text-lg">↑</Text>
+            <Text className="text-on-volt font-bold text-lg">↑</Text>
           </Pressable>
         ) : (
           <Pressable
@@ -370,7 +374,7 @@ export function ChatInput({
             className="h-10 w-10 rounded-full bg-ink items-center justify-center"
             style={{ opacity: disabled || transcribing ? 0.45 : 1 }}
           >
-            <Ionicons name="mic-outline" size={20} color="#E8E6E0" />
+            <Ionicons name="mic-outline" size={20} color={colors.paper} />
           </Pressable>
         )}
       </View>

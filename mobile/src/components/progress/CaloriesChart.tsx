@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { formatKcal } from '../../utils/format';
+import { useColors } from '../../context/ThemeContext';
 
 export type ChartDay = { date: string; label: string; value: number; today: boolean };
 
 const H = 170, BASE = 140, TOP = 20, LEFT = 34;
-const INK = '#16181D', MUTED = '#76756E', LINE = '#E2DFD6', VOLT = '#C6F432';
 const FONT = 'BarlowCondensed_400Regular', FONT_BOLD = 'BarlowCondensed_700Bold';
 
 /**
@@ -16,6 +16,7 @@ const FONT = 'BarlowCondensed_400Regular', FONT_BOLD = 'BarlowCondensed_700Bold'
  */
 export function CaloriesChart({ days, target }: { days: ChartDay[]; target: number }) {
   const [W, setW] = useState(0);
+  const { ink: INK, muted: MUTED, line: LINE, volt: VOLT } = useColors();
   const max = Math.max(3000, Math.ceil(Math.max(target, ...days.map((d) => d.value)) / 1000) * 1000);
   const y = (kcal: number) => BASE - (Math.max(0, kcal) / max) * (BASE - TOP);
   const ticks = Array.from({ length: max / 1000 }, (_, i) => (i + 1) * 1000);

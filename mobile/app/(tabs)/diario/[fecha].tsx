@@ -14,9 +14,11 @@ import { targetsOf } from '../../../src/utils/targets';
 import { remainingByMessage } from '../../../src/utils/remaining';
 import { longDay, relativeDay, todayIso } from '../../../src/utils/days';
 import type { ChatSession, DayHistory, ExerciseLog, MealLog } from '../../../src/types';
+import { useColors } from '../../../src/context/ThemeContext';
 
 /** Un día del Diario: resumen, macros y su conversación (solo lectura). */
 export default function DiaDetalle() {
+  const colors = useColors();
   const { fecha = '' } = useLocalSearchParams<{ fecha: string }>();
   const goals = targetsOf(useAppStore((s) => s.user?.profile));
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(fecha);
@@ -79,7 +81,7 @@ export default function DiaDetalle() {
           hitSlop={8}
           className="flex-row items-center self-start py-1 active:opacity-60"
         >
-          <Ionicons name={Platform.OS === 'ios' ? 'chevron-back' : 'arrow-back'} size={20} color="#4A4C52" />
+          <Ionicons name={Platform.OS === 'ios' ? 'chevron-back' : 'arrow-back'} size={20} color={colors.ink2} />
           <Text className="ml-0.5 font-sans-semibold text-sm text-ink-2">Diario</Text>
         </Pressable>
       </View>

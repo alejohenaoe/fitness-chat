@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { View, Text } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { formatKcal } from '../../utils/format';
+import { useColors } from '../../context/ThemeContext';
 
 /** Título grande de pantalla (Progreso, Diario, Perfil), como en la maqueta. */
 export function ScreenTitle({ children }: { children: ReactNode }) {
@@ -87,10 +88,11 @@ export function MacroRows({ values, goals }: { values: Macros; goals: Macros }) 
  * Línea punteada entre la etiqueta y el valor, como en un recibo.
  * Se dibuja con SVG porque iOS no pinta bordes punteados en un solo lado.
  */
-export function Leader({ color = '#C9C5B9' }: { color?: string }) {
+export function Leader({ color }: { color?: string }) {
+  const colors = useColors();
   return (
     <Svg height={2} style={{ flex: 1, minWidth: 12, marginHorizontal: 6, marginBottom: 5 }}>
-      <Line x1="0" y1="1" x2="100%" y2="1" stroke={color} strokeWidth={1.5} strokeDasharray="1.5 3" strokeLinecap="round" />
+      <Line x1="0" y1="1" x2="100%" y2="1" stroke={color ?? colors.leader} strokeWidth={1.5} strokeDasharray="1.5 3" strokeLinecap="round" />
     </Svg>
   );
 }
