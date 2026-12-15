@@ -1,5 +1,5 @@
 // mobile: localStorage → expo-secure-store (async); import.meta.env → process.env
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 
 const BASE_URL =
@@ -36,6 +36,13 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+// mobile: aviso de sesión vencida (lo registra el store). Solo cuando el servidor rechaza
+// la renovación: sin red no se cierra la sesión.
+let sessionExpiredHandler: (() => void) | null = null;
+export const onSessionExpired = (fn: () => void) => {
+  sessionExpiredHandler = fn;
+};
+
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = [];
 
@@ -69,6 +76,7 @@ api.interceptors.response.use(
       if (!refresh) {
         isRefreshing = false;
         processQueue(error, null);
+        sessionExpiredHandler?.();
         return Promise.reject(error);
       }
       try {
@@ -79,7 +87,12 @@ api.interceptors.response.use(
         return axios(orig);
       } catch (err) {
         processQueue(err, null);
-        await clearTokens();
+        // mobile: si el servidor respondió (token vencido o revocado), la sesión terminó.
+        // Si no respondió (sin red), se conservan los tokens para reintentar después.
+        if (isAxiosError(err) && err.response) {
+          await clearTokens();
+          sessionExpiredHandler?.();
+        }
         return Promise.reject(err);
       } finally {
         isRefreshing = false;

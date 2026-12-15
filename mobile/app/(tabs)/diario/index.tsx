@@ -12,6 +12,8 @@ import { targetsOf } from '../../../src/utils/targets';
 import { monthName, relativeDay, shortWeekday, todayIso } from '../../../src/utils/days';
 import type { DayHistory } from '../../../src/types';
 import { useColors } from '../../../src/context/ThemeContext';
+import { OfflineBanner } from '../../../src/components/OfflineBanner';
+import { Skeleton, SkeletonBlock } from '../../../src/components/Skeleton';
 
 const PAGE = 30;
 
@@ -35,7 +37,7 @@ export default function DiarioScreen() {
   const [days, setDays] = useState(PAGE);
 
   const [refreshing, setRefreshing] = useState(false);
-  const { data, isLoading, isError, isFetching, refetch } = useQuery({
+  const { data, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ['diary', days],
     queryFn: async () => (await api.get<{ days: DayHistory[] }>(`/dashboard/history/?days=${days}`)).data.days,
     staleTime: 60_000,
@@ -57,6 +59,7 @@ export default function DiarioScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <OfflineBanner />
       <View className="px-[18px] pb-1 pt-2">
         <ScreenTitle>Diario</ScreenTitle>
       </View>
@@ -64,8 +67,10 @@ export default function DiarioScreen() {
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24, paddingTop: 8 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullRefresh} tintColor={colors.muted} />}
       >
-        {isLoading ? (
-          <EmptyNote>Cargando…</EmptyNote>
+        {isPending ? (
+          <Skeleton gap={18}>
+            {[0, 1, 2, 3].map((i) => <SkeletonBlock key={i} height={44} />)}
+          </Skeleton>
         ) : isError ? (
           <EmptyNote>No se pudo cargar el diario. Revisa tu conexión e intenta de nuevo.</EmptyNote>
         ) : lastWithData < 0 ? (

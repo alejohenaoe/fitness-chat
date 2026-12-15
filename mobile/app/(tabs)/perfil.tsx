@@ -16,6 +16,8 @@ import { ACTIVITY, GENDERS, GOALS, labelOf, type ProfileOption } from '../../src
 import { toNumber, validateGoals, validateMeasures } from '../../src/utils/profileValidation';
 import type { UserProfile } from '../../src/types';
 import { useColors, useTheme, type AppearancePref } from '../../src/context/ThemeContext';
+import { OfflineBanner } from '../../src/components/OfflineBanner';
+import { showToast } from '../../src/stores/useToast';
 
 type Draft = { age: string; weight: string; height: string; gender: string; goal: string; activity: string };
 type Errors = Partial<Record<keyof Draft, string>>;
@@ -34,7 +36,6 @@ export default function PerfilScreen() {
   const [errors, setErrors] = useState<Errors>({});
   const [banner, setBanner] = useState('');
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -47,7 +48,6 @@ export default function PerfilScreen() {
     setDraft(draftOf(profile));
     setErrors({});
     setBanner('');
-    setSaved(false);
     toTop();
   };
 
@@ -74,7 +74,7 @@ export default function PerfilScreen() {
       });
       setProfile(data);
       setDraft(null);
-      setSaved(true);
+      showToast('Guardado. Tus metas se recalcularon.');
       toTop();
     } catch (e) {
       setBanner(requestErrorMessage(e, 'guardar los cambios'));
@@ -112,6 +112,7 @@ export default function PerfilScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <OfflineBanner />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           ref={scrollRef}
@@ -137,7 +138,7 @@ export default function PerfilScreen() {
           {draft ? (
             <View className="gap-5">
               <SectionTitle aside="al guardar se recalculan tus metas">Tus datos</SectionTitle>
-              {banner ? <Notice tone="danger">{banner}</Notice> : null}
+              {banner ? <ErrorNotice>{banner}</ErrorNotice> : null}
               <View className="-mt-2.5 flex-row gap-2">
                 <NumField label="Edad" unit="años" keyboardType="number-pad" value={draft.age} error={errors.age} onChange={set('age')} />
                 <NumField label="Peso" unit="kg" keyboardType="decimal-pad" value={draft.weight} error={errors.weight} onChange={set('weight')} />
@@ -155,7 +156,6 @@ export default function PerfilScreen() {
             </View>
           ) : (
             <>
-              {saved && <Notice tone="ok">Guardado. Tus metas se recalcularon con tus datos nuevos.</Notice>}
               <View>
                 <SectionTitle>Tus metas</SectionTitle>
                 <GoalsCard profile={profile} note="Se calculan con tus datos y tu objetivo." />
@@ -191,7 +191,14 @@ export default function PerfilScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <DeleteAccountSheet visible={deleteOpen} onClose={() => setDeleteOpen(false)} onDeleted={logout} />
+      <DeleteAccountSheet
+        visible={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => {
+          logout();
+          showToast('Tu cuenta fue eliminada');
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -236,16 +243,10 @@ function GoalsCard({ profile, note }: { profile: UserProfile; note?: string }) {
   );
 }
 
-function Notice({ tone, children }: { tone: 'ok' | 'danger'; children: React.ReactNode }) {
-  const ok = tone === 'ok';
-  const colors = useColors();
+function ErrorNotice({ children }: { children: React.ReactNode }) {
   return (
-    <View
-      accessibilityLiveRegion="polite"
-      className={`flex-row items-start gap-2 rounded-xl px-3 py-2.5 ${ok ? 'bg-volt-soft' : 'bg-danger-soft'}`}
-    >
-      {ok && <Ionicons name="checkmark" size={16} color={colors.voltInk} style={{ marginTop: 1 }} />}
-      <Text className={`flex-1 font-sans text-[13.5px] leading-[19px] ${ok ? 'text-volt-ink' : 'text-danger-ink'}`}>{children}</Text>
+    <View accessibilityLiveRegion="polite" className="rounded-xl bg-danger-soft px-3 py-2.5">
+      <Text className="font-sans text-[13.5px] leading-[19px] text-danger-ink">{children}</Text>
     </View>
   );
 }

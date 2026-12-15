@@ -4,6 +4,7 @@ import type React from 'react';
 import { Stack, router, useSegments, ThemeProvider as NavThemeProvider, DarkTheme, DefaultTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '../src/services/network';
 import {
   useFonts,
   Barlow_400Regular,
@@ -19,21 +20,29 @@ import {
 } from '@expo-google-fonts/barlow-condensed';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { useAppStore } from '../src/stores/useAppStore';
+import { Toaster } from '../src/components/Toaster';
+import { BootOffline, ConnectionWatcher, SessionExpiredDialog } from '../src/components/AppStatus';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 });
 
 function AuthGuard() {
-  const { initialized, user } = useAppStore();
+  const { initialized, user, bootOffline } = useAppStore();
   const segments = useSegments();
 
+  // Al salir de una cuenta no deben quedar en caché los datos de la anterior.
   useEffect(() => {
-    if (!initialized) return;
+    if (!user) queryClient.clear();
+  }, [user]);
+
+  useEffect(() => {
+    // Sin conexión al abrir, la sesión se conserva: no se manda al inicio de sesión.
+    if (!initialized || bootOffline) return;
     const inAuth = segments[0] === '(auth)';
     if (!user && !inAuth) router.replace('/(auth)/login');
     if (user && inAuth) router.replace('/(tabs)/hoy');
-  }, [initialized, user, segments]);
+  }, [initialized, user, segments, bootOffline]);
 
   return null;
 }
@@ -84,6 +93,10 @@ export default function RootLayout() {
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(tabs)" />
           </Stack>
+          <BootOffline />
+          <Toaster />
+          <ConnectionWatcher />
+          <SessionExpiredDialog />
         </ThemedNavigation>
       </ThemeProvider>
     </QueryClientProvider>

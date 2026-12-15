@@ -15,6 +15,8 @@ import { remainingByMessage } from '../../../src/utils/remaining';
 import { longDay, relativeDay, todayIso } from '../../../src/utils/days';
 import type { ChatSession, DayHistory, ExerciseLog, MealLog } from '../../../src/types';
 import { useColors } from '../../../src/context/ThemeContext';
+import { OfflineBanner } from '../../../src/components/OfflineBanner';
+import { Skeleton, SkeletonBlock } from '../../../src/components/Skeleton';
 
 /** Un día del Diario: resumen, macros y su conversación (solo lectura). */
 export default function DiaDetalle() {
@@ -73,6 +75,7 @@ export default function DiaDetalle() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <OfflineBanner />
       <View className="px-[14px] pb-1 pt-2">
         <Pressable
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/diario'))}
@@ -90,8 +93,11 @@ export default function DiaDetalle() {
           {rel ? `${rel} · ` : ''}{longDay(fecha)}
         </Text>
 
-        {day.isLoading ? (
-          <EmptyNote>Cargando…</EmptyNote>
+        {day.isPending ? (
+          <Skeleton>
+            <SkeletonBlock height={52} width="55%" />
+            <SkeletonBlock height={90} radius={14} />
+          </Skeleton>
         ) : day.isError || !d ? (
           <EmptyNote>No se pudo cargar este día. Revisa tu conexión e intenta de nuevo.</EmptyNote>
         ) : (
@@ -118,8 +124,10 @@ export default function DiaDetalle() {
 
         <View>
           <SectionTitle>Conversación</SectionTitle>
-          {session.isLoading ? (
-            <EmptyNote>Cargando…</EmptyNote>
+          {session.isPending ? (
+            <Skeleton>
+              <SkeletonBlock height={90} radius={14} />
+            </Skeleton>
           ) : messages.length ? (
             <View className="gap-3">
               {messages.map((m, i) => (

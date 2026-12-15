@@ -8,6 +8,8 @@ import { useAppStore } from '../../src/stores/useAppStore';
 import api from '../../src/services/api';
 import { GOALS, ACTIVITY, GENDERS } from '../../src/constants/profileOptions';
 import { useColors } from '../../src/context/ThemeContext';
+import { showToast } from '../../src/stores/useToast';
+import { requestErrorMessage } from '../../src/utils/errors';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -108,7 +110,12 @@ export default function RegisterScreen() {
       setStep(4);
       // Store tokens and user so the guard redirects after they tap "Empezar"
       await setAuth(data.user, data.access, data.refresh);
+      showToast('Cuenta creada. ¡Bienvenido!');
     } catch (e: any) {
+      if (!e?.response) {
+        setError(requestErrorMessage(e, 'crear la cuenta'));
+        return;
+      }
       const data = e?.response?.data ?? {};
       const msg = data.email?.[0] ?? data.name?.[0] ?? data.detail ?? 'Error al crear la cuenta';
       setError(msg);
