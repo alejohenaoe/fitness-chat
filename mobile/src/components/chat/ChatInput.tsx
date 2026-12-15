@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { View, Text, TextInput, Pressable, Platform, Animated } from 'react-native';
+import { View, Text, TextInput, Pressable, Platform, Animated, ActionSheetIOS, Alert } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import type React from 'react';
 import type { AxiosError } from 'axios';
 import api from '../../services/api';
 import { useVoiceRecorder, MAX_RECORDING_SECONDS, type VoiceError } from '../../hooks/useVoiceRecorder';
+import type { ScanPhoto } from '../../hooks/useChat';
 import type { InputMode } from './constants';
 import { PLACEHOLDERS } from './constants';
 
@@ -18,6 +20,14 @@ const VOICE_ERRORS: Record<VoiceError, string> = {
   empty: 'No se escuchó nada. Acércate al micrófono e intenta de nuevo.',
   limit: 'Se alcanzó el límite de notas de voz. Intenta en unos minutos o escribe tu mensaje.',
   failed: 'No se pudo transcribir el audio. Intenta de nuevo o escribe tu mensaje.',
+};
+
+type ScanError = 'camera-denied' | 'failed';
+
+const SCAN_ERRORS: Record<ScanError, string> = {
+  'camera-denied':
+    'La cámara está bloqueada. Actívala en Ajustes › FitnessChat › Cámara, o elige la foto de la galería.',
+  failed: 'No se pudo abrir la cámara o la galería. Intenta de nuevo.',
 };
 
 const MAX_INPUT_HEIGHT = 120;
@@ -51,11 +61,13 @@ function PulsingDot() {
 
 export function ChatInput({
   onSend,
+  onScan,
   disabled,
   mode,
   onModeChange,
 }: {
   onSend: (value: string) => void;
+  onScan?: (photo: ScanPhoto) => void;
   disabled?: boolean;
   mode: InputMode;
   onModeChange: (mode: InputMode) => void;
@@ -64,6 +76,7 @@ export function ChatInput({
   const [inputHeight, setInputHeight] = useState(40);
   const [transcribing, setTranscribing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [scanError, setScanError] = useState<ScanError | null>(null);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
   const transcribe = async (uri: string) => {
@@ -93,6 +106,56 @@ export function ChatInput({
   }, [value]);
 
   const hasText = value.trim().length > 0;
+
+  const pickPhoto = async (source: 'camera' | 'library') => {
+    if (!onScan) return;
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setScanError('camera-denied');
+          return;
+        }
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options);
+      const asset = result.canceled ? null : result.assets[0];
+      if (asset) onScan({ uri: asset.uri, width: asset.width, height: asset.height });
+    } catch (e) {
+      console.error('pickPhoto failed', e);
+      setScanError('failed');
+    }
+  };
+
+  // Hoja nativa: "Tomar foto" / "Elegir de la galería" / Cancelar.
+  const openScanSheet = () => {
+    setScanError(null);
+    voice.setError(null);
+    const title = 'Escanear etiqueta';
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title, options: ['Tomar foto', 'Elegir de la galería', 'Cancelar'], cancelButtonIndex: 2 },
+        (i) => {
+          if (i === 0) pickPhoto('camera');
+          else if (i === 1) pickPhoto('library');
+        },
+      );
+    } else {
+      Alert.alert(
+        title,
+        undefined,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Galería', onPress: () => pickPhoto('library') },
+          { text: 'Tomar foto', onPress: () => pickPhoto('camera') },
+        ],
+        { cancelable: true },
+      );
+    }
+  };
 
   const send = () => {
     if (!hasText || disabled) return;
@@ -169,7 +232,9 @@ export function ChatInput({
   // ── Notice banner (error or review) ──────────────────────────────────────
   const notice = voice.error
     ? { bg: '#FBE3DD', textColor: '#7A2414', text: VOICE_ERRORS[voice.error] }
-    : reviewing
+    : scanError
+      ? { bg: '#FBE3DD', textColor: '#7A2414', text: SCAN_ERRORS[scanError] }
+      : reviewing
       ? { bg: '#EEF9C8', textColor: '#3D5200', text: 'Revisa el texto antes de enviarlo' }
       : null;
 
@@ -192,8 +257,14 @@ export function ChatInput({
           <Text style={{ flex: 1, fontSize: 12, color: notice.textColor, lineHeight: 17 }}>
             {notice.text}
           </Text>
-          {voice.error && (
-            <Pressable onPress={() => voice.setError(null)} className="p-0.5 -m-0.5">
+          {(voice.error || scanError) && (
+            <Pressable
+              onPress={() => {
+                voice.setError(null);
+                setScanError(null);
+              }}
+              className="p-0.5 -m-0.5"
+            >
               <Text style={{ color: notice.textColor, fontSize: 14, fontWeight: '600' }}>✕</Text>
             </Pressable>
           )}
@@ -226,6 +297,19 @@ export function ChatInput({
         className="flex-row items-center gap-1.5 rounded-[24px] border border-line bg-card"
         style={{ paddingHorizontal: 5, paddingVertical: 5 }}
       >
+        {onScan && (
+          <Pressable
+            onPress={openScanSheet}
+            disabled={disabled || transcribing}
+            accessibilityRole="button"
+            accessibilityLabel="Escanear etiqueta con la cámara"
+            className="h-10 w-10 rounded-full items-center justify-center"
+            style={{ opacity: disabled || transcribing ? 0.45 : 1 }}
+          >
+            <Ionicons name="camera-outline" size={22} color="#4A4C52" />
+          </Pressable>
+        )}
+
         {transcribing ? (
           <View
             style={{ flex: 1, height: 40, alignItems: 'center', flexDirection: 'row', gap: 10, paddingHorizontal: 8 }}

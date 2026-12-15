@@ -36,7 +36,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "FitnessChat necesita la cámara para escanear etiquetas nutricionales.",
+          "photosPermission": "FitnessChat necesita acceso a tu galería para escanear etiquetas nutricionales."
+        }
+      ]
     ],
     "extra": {
       "router": {
