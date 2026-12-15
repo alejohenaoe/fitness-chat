@@ -1,6 +1,8 @@
 import '../global.css';
-import { useEffect } from 'react';
-import { Stack, router, useSegments } from 'expo-router';
+import { useEffect, useMemo } from 'react';
+import type React from 'react';
+import { Stack, router, useSegments, ThemeProvider as NavThemeProvider, DarkTheme, DefaultTheme } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts,
@@ -15,7 +17,7 @@ import {
   BarlowCondensed_600SemiBold,
   BarlowCondensed_700Bold,
 } from '@expo-google-fonts/barlow-condensed';
-import { ThemeProvider } from '../src/context/ThemeContext';
+import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { useAppStore } from '../src/stores/useAppStore';
 
 const queryClient = new QueryClient({
@@ -34,6 +36,25 @@ function AuthGuard() {
   }, [initialized, user, segments]);
 
   return null;
+}
+
+/** Fondo de las pantallas y barra de estado según el modo, para que no parpadeen al navegar. */
+function ThemedNavigation({ children }: { children: React.ReactNode }) {
+  const { scheme, colors } = useTheme();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = useMemo(
+    () => ({
+      ...base,
+      colors: { ...base.colors, background: colors.paper, card: colors.paper, border: colors.line, text: colors.ink, primary: colors.ink },
+    }),
+    [base, colors],
+  );
+  return (
+    <NavThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {children}
+    </NavThemeProvider>
+  );
 }
 
 export default function RootLayout() {
@@ -57,11 +78,13 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthGuard />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(auth)" />
-          <Stack.Screen name="(tabs)" />
-        </Stack>
+        <ThemedNavigation>
+          <AuthGuard />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(tabs)" />
+          </Stack>
+        </ThemedNavigation>
       </ThemeProvider>
     </QueryClientProvider>
   );

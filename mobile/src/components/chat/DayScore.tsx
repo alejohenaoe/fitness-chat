@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../../stores/useAppStore';
+import { useColors } from '../../context/ThemeContext';
 import { useLogManager } from '../../hooks/useLogManager';
 import { buildDayRows } from '../../utils/dayRows';
 import { targetsOf } from '../../utils/targets';
@@ -25,6 +26,7 @@ export function DayScore() {
   const [flashText, setFlashText] = useState('');
   const [flashBurn, setFlashBurn] = useState(false);
   const insets = useSafeAreaInsets();
+  const colors = useColors();
 
   const goals = targetsOf(user?.profile);
   const target = goals.kcal;
@@ -68,19 +70,19 @@ export function DayScore() {
       {/* Compact bar */}
       <Pressable
         onPress={() => setOpen(true)}
-        className="mx-2.5 mt-1 h-12 rounded-[14px] bg-ink flex-row items-center pl-3.5 pr-3 gap-2.5"
+        className="mx-2.5 mt-1 h-12 rounded-[14px] bg-night flex-row items-center pl-3.5 pr-3 gap-2.5"
       >
         <Text className="font-num-semibold text-[11px] uppercase text-night-muted">
           {over ? 'Te pasaste' : 'Quedan'}
         </Text>
         <View className="flex-row items-baseline gap-1">
-          <Text className="font-num-bold text-[26px] leading-none text-paper">
+          <Text className="font-num-bold text-[26px] leading-none text-night-ink">
             {formatKcal(Math.abs(remaining))}
           </Text>
           <Text className="font-num-semibold text-[13px] text-night-muted">kcal</Text>
           {flashText ? (
             <View className={`ml-1 rounded-full px-[7px] py-[2px] ${flashBurn ? 'bg-volt' : 'bg-night-rule'}`}>
-              <Text className={`font-num-bold text-[12px] ${flashBurn ? 'text-ink' : 'text-paper'}`}>
+              <Text className={`font-num-bold text-[12px] ${flashBurn ? 'text-on-volt' : 'text-night-ink'}`}>
                 {flashText}
               </Text>
             </View>
@@ -112,13 +114,13 @@ export function DayScore() {
             style={{
               position: 'absolute',
               top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: 'rgba(246,245,241,0.7)',
+              backgroundColor: colors.scrim,
             }}
             onPress={() => setOpen(false)}
           />
           {/* Panel */}
           <View style={{ paddingTop: insets.top }}>
-            <View className="mx-2.5 mt-1 bg-ink rounded-[20px] px-[18px] pb-3 pt-3.5">
+            <View className="mx-2.5 mt-1 bg-night rounded-[20px] px-[18px] pb-3 pt-3.5">
               {/* Header (tap to close) */}
               <Pressable onPress={() => setOpen(false)}>
                 <View className="flex-row items-end justify-between gap-3">
@@ -127,7 +129,7 @@ export function DayScore() {
                       {over ? 'Te pasaste por' : 'Quedan hoy'}
                     </Text>
                     <View className="flex-row items-baseline gap-1">
-                      <Text className="font-num-bold text-[60px] leading-[0.9] text-paper">
+                      <Text className="font-num-bold text-[60px] leading-[0.9] text-night-ink">
                         {formatKcal(Math.abs(remaining))}
                       </Text>
                       <Text className="font-num-semibold text-[18px] text-night-muted"> kcal</Text>
@@ -141,7 +143,7 @@ export function DayScore() {
                     ].map(([label, value]) => (
                       <Text key={label} className="text-[12px] text-night-muted">
                         {label}{' '}
-                        <Text className="font-num-semibold text-[15px] text-paper">{value}</Text>
+                        <Text className="font-num-semibold text-[15px] text-night-ink">{value}</Text>
                       </Text>
                     ))}
                   </View>
@@ -154,7 +156,7 @@ export function DayScore() {
                       <View className="flex-row justify-between mb-1">
                         <Text className="text-xs text-night-text">{m.label}</Text>
                         <Text className="text-xs text-night-text">
-                          <Text className="font-num-semibold text-sm text-paper">{Math.round(value)}</Text>
+                          <Text className="font-num-semibold text-sm text-night-ink">{Math.round(value)}</Text>
                           {` / ${goal} g`}
                         </Text>
                       </View>
@@ -192,11 +194,11 @@ export function DayScore() {
                           <Text className="font-num w-[36px] text-sm text-night-muted">
                             {formatClockTime(row.time)}
                           </Text>
-                          <Text className="flex-1 text-sm text-paper" numberOfLines={1}>
+                          <Text className="flex-1 text-sm text-night-ink" numberOfLines={1}>
                             {row.label}
                           </Text>
                           <Text
-                            className={`font-num text-base font-semibold ${row.kind === 'exercise' ? 'text-volt' : 'text-paper'}`}
+                            className={`font-num text-base font-semibold ${row.kind === 'exercise' ? 'text-volt' : 'text-night-ink'}`}
                           >
                             {row.kind === 'exercise' ? '−' : ''}{formatKcal(row.kcal)}
                           </Text>
@@ -205,7 +207,7 @@ export function DayScore() {
                               onPress={() => setOpenRow(expanded ? null : row.key)}
                               className="h-[26px] w-[26px] items-center justify-center rounded-lg"
                             >
-                              <Text className="text-[#8C8E93] text-sm">{expanded ? '▴' : '▾'}</Text>
+                              <Text className="text-night-icon text-sm">{expanded ? '▴' : '▾'}</Text>
                             </Pressable>
                           ) : (
                             <Pressable
@@ -218,7 +220,7 @@ export function DayScore() {
                               className="h-[26px] w-[26px] items-center justify-center rounded-lg"
                               style={{ opacity: deleting !== null ? 0.4 : 1 }}
                             >
-                              <Text className="text-[#8C8E93] text-sm">✕</Text>
+                              <Text className="text-night-icon text-sm">✕</Text>
                             </Pressable>
                           )}
                         </View>
@@ -229,14 +231,14 @@ export function DayScore() {
                                 <Text className="flex-1 text-[13px] text-night-text" numberOfLines={1}>
                                   {item.name}
                                 </Text>
-                                <Text className="font-num text-sm text-paper">{formatKcal(item.calories)}</Text>
+                                <Text className="font-num text-sm text-night-ink">{formatKcal(item.calories)}</Text>
                                 <Pressable
                                   disabled={deleting !== null}
                                   onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!))}
                                   className="h-[26px] w-[26px] items-center justify-center rounded-lg"
                                   style={{ opacity: deleting !== null ? 0.4 : 1 }}
                                 >
-                                  <Text className="text-[#8C8E93] text-sm">✕</Text>
+                                  <Text className="text-night-icon text-sm">✕</Text>
                                 </Pressable>
                               </View>
                             ))}

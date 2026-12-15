@@ -6,8 +6,10 @@ import {
 import { Link } from 'expo-router';
 import { useAppStore } from '../../src/stores/useAppStore';
 import api from '../../src/services/api';
+import { useColors } from '../../src/context/ThemeContext';
 
 export default function LoginScreen() {
+  const colors = useColors();
   const setAuth = useAppStore((s) => s.setAuth);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,7 +68,7 @@ export default function LoginScreen() {
             keyboardType="email-address"
             returnKeyType="next"
             placeholder="tu@correo.com"
-            placeholderTextColor="#76756E"
+            placeholderTextColor={colors.muted}
           />
         </View>
 
@@ -80,7 +82,7 @@ export default function LoginScreen() {
             returnKeyType="done"
             onSubmitEditing={submit}
             placeholder="••••••••"
-            placeholderTextColor="#76756E"
+            placeholderTextColor={colors.muted}
           />
         </View>
 
@@ -90,7 +92,7 @@ export default function LoginScreen() {
           disabled={loading}
         >
           {loading
-            ? <ActivityIndicator color="#F6F5F1" />
+            ? <ActivityIndicator color={colors.paper} />
             : <Text className="font-sans-semibold text-paper text-base">Entrar</Text>}
         </TouchableOpacity>
 

@@ -11,6 +11,7 @@ import { formatKcal } from '../../../src/utils/format';
 import { targetsOf } from '../../../src/utils/targets';
 import { monthName, relativeDay, shortWeekday, todayIso } from '../../../src/utils/days';
 import type { DayHistory } from '../../../src/types';
+import { useColors } from '../../../src/context/ThemeContext';
 
 const PAGE = 30;
 
@@ -29,6 +30,7 @@ const describe = (d: DayHistory) => {
 const hasData = (d: DayHistory) => d.meals_count > 0 || d.exercises_count > 0;
 
 export default function DiarioScreen() {
+  const colors = useColors();
   const goal = targetsOf(useAppStore((s) => s.user?.profile)).kcal;
   const [days, setDays] = useState(PAGE);
 
@@ -60,7 +62,7 @@ export default function DiarioScreen() {
       </View>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24, paddingTop: 8 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullRefresh} tintColor={colors.muted} />}
       >
         {isLoading ? (
           <EmptyNote>Cargando…</EmptyNote>
@@ -128,7 +130,7 @@ export default function DiarioScreen() {
                         <Text className="font-num-semibold text-[11.5px] text-muted">kcal netas</Text>
                       </View>
                     )}
-                    {empty ? <View className="w-4" /> : <Ionicons name="chevron-forward" size={16} color="#76756E" />}
+                    {empty ? <View className="w-4" /> : <Ionicons name="chevron-forward" size={16} color={colors.muted} />}
                   </Pressable>
                 </View>
               );

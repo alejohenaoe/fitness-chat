@@ -15,6 +15,7 @@ import { todayIso } from '../../src/utils/days';
 import { CaloriesChart, type ChartDay } from '../../src/components/progress/CaloriesChart';
 import { B, EmptyNote, Kpi, Ledger, MacroRows, ScreenTitle, SectionTitle } from '../../src/components/progress/parts';
 import type { DayHistory, ExerciseLog, PeriodSummary } from '../../src/types';
+import { useColors, useTheme } from '../../src/context/ThemeContext';
 
 const PERIODS = [
   { key: 'hoy', label: 'Hoy' },
@@ -30,6 +31,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const toIso = (d: Date) => format(d, 'yyyy-MM-dd');
 
 export default function ProgresoScreen() {
+  const colors = useColors();
   const [period, setPeriod] = useState<PeriodKey>('hoy');
   const [refreshing, setRefreshing] = useState(false);
   const queryClient = useQueryClient();
@@ -59,9 +61,9 @@ export default function ProgresoScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 className="flex-1 items-center rounded-[9px] py-[7px]"
-                style={on ? { backgroundColor: '#FFFFFF', shadowColor: '#16181D', shadowOpacity: 0.12, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : undefined}
+                style={on ? { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 } : undefined}
               >
-                <Text className="font-sans-semibold text-sm" style={{ color: on ? '#16181D' : '#76756E' }}>
+                <Text className="font-sans-semibold text-sm" style={{ color: on ? colors.ink : colors.muted }}>
                   {label}
                 </Text>
               </Pressable>
@@ -71,7 +73,7 @@ export default function ProgresoScreen() {
       </View>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 24, paddingTop: 8, gap: 20 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.muted} />}
       >
         {period === 'hoy' ? <TodayView /> : <PeriodView key={period} days={period === 'semana' ? 7 : 30} />}
       </ScrollView>
@@ -303,6 +305,7 @@ function PeriodView({ days }: { days: 7 | 30 }) {
 function DateField({
   label, value, min, max, onChange,
 }: { label: string; value: string; min?: string; max: string; onChange: (iso: string) => void }) {
+  const { colors, scheme } = useTheme();
   const current = value ? parseISO(value) : parseISO(max);
   const minimumDate = min ? parseISO(min) : undefined;
   const maximumDate = parseISO(max);
@@ -316,8 +319,8 @@ function DateField({
           mode="date"
           display="compact"
           locale="es-CO"
-          accentColor="#16181D"
-          themeVariant="light"
+          accentColor={colors.ink}
+          themeVariant={scheme}
           minimumDate={minimumDate}
           maximumDate={maximumDate}
           onValueChange={(_, d) => onChange(toIso(d))}
@@ -342,7 +345,7 @@ function DateField({
       accessibilityLabel={`${label}: ${value ? shortDate(value) : 'sin elegir'}`}
       className="rounded-lg border border-line bg-card px-3 py-1.5"
     >
-      <Text className="font-sans text-sm" style={{ color: value ? '#16181D' : '#76756E' }}>
+      <Text className="font-sans text-sm" style={{ color: value ? colors.ink : colors.muted }}>
         {value ? shortDate(value) : label}
       </Text>
     </Pressable>

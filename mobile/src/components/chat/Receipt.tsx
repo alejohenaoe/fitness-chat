@@ -62,7 +62,7 @@ export function Receipt({
       {/* Title */}
       <View className="flex-row items-center gap-2">
         <View className="h-5 w-5 rounded-full bg-volt items-center justify-center">
-          <Text className="text-ink text-xs font-bold">✓</Text>
+          <Text className="text-on-volt text-xs font-bold">✓</Text>
         </View>
         <Text className="text-[15px] font-semibold text-ink flex-1">{titleFor(foods, exercises)}</Text>
       </View>
@@ -105,7 +105,7 @@ export function Receipt({
           )}
           {exercises.length > 0 && (
             <View className="rounded-full bg-volt px-2 py-0.5">
-              <Text className="text-xs font-semibold text-ink">−{formatKcal(burned)} kcal</Text>
+              <Text className="text-xs font-semibold text-on-volt">−{formatKcal(burned)} kcal</Text>
             </View>
           )}
         </View>
