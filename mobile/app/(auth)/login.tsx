@@ -7,6 +7,7 @@ import { Link } from 'expo-router';
 import { useAppStore } from '../../src/stores/useAppStore';
 import api from '../../src/services/api';
 import { useColors } from '../../src/context/ThemeContext';
+import { requestErrorMessage } from '../../src/utils/errors';
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -25,6 +26,10 @@ export default function LoginScreen() {
       const { data } = await api.post('/auth/login/', { email, password });
       await setAuth(data.user, data.access, data.refresh);
     } catch (e: any) {
+      if (!e?.response) {
+        setError(requestErrorMessage(e, 'entrar'));
+        return;
+      }
       const msg = e?.response?.data?.detail
         ?? e?.response?.data?.non_field_errors?.[0]
         ?? 'Correo o contraseña incorrectos';

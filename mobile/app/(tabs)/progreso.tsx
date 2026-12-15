@@ -16,6 +16,8 @@ import { CaloriesChart, type ChartDay } from '../../src/components/progress/Calo
 import { B, EmptyNote, Kpi, Ledger, MacroRows, ScreenTitle, SectionTitle } from '../../src/components/progress/parts';
 import type { DayHistory, ExerciseLog, PeriodSummary } from '../../src/types';
 import { useColors, useTheme } from '../../src/context/ThemeContext';
+import { OfflineBanner } from '../../src/components/OfflineBanner';
+import { Skeleton, SkeletonBlock } from '../../src/components/Skeleton';
 
 const PERIODS = [
   { key: 'hoy', label: 'Hoy' },
@@ -49,6 +51,7 @@ export default function ProgresoScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <OfflineBanner />
       <View className="px-[18px] pb-1 pt-2">
         <ScreenTitle>Progreso</ScreenTitle>
         <View className="mb-1 mt-3 flex-row rounded-xl bg-line-2 p-[3px]" accessibilityRole="tablist">
@@ -160,7 +163,7 @@ function PeriodView({ days }: { days: 7 | 30 }) {
   const [end, setEnd] = useState('');
   const range = custom && start && end ? { start, end } : null;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isPending, isError } = useQuery({
     queryKey: ['history', days, range?.start, range?.end],
     queryFn: async () =>
       (await api.get<HistoryResponse>(range ? `/dashboard/history/?start_date=${range.start}&end_date=${range.end}` : `/dashboard/history/?days=${days}`)).data,
@@ -228,8 +231,14 @@ function PeriodView({ days }: { days: 7 | 30 }) {
 
       {custom && !range ? (
         <EmptyNote>Elige la fecha de inicio y la de fin.</EmptyNote>
-      ) : isLoading ? (
-        <EmptyNote>Cargando…</EmptyNote>
+      ) : isPending ? (
+        <Skeleton>
+          <SkeletonBlock height={14} width="45%" radius={8} />
+          <SkeletonBlock height={52} width="55%" />
+          <SkeletonBlock height={160} radius={14} />
+          <SkeletonBlock height={14} width="80%" radius={8} />
+          <SkeletonBlock height={14} width="65%" radius={8} />
+        </Skeleton>
       ) : isError ? (
         <EmptyNote>No se pudo cargar el progreso. Revisa tu conexión e intenta de nuevo.</EmptyNote>
       ) : (

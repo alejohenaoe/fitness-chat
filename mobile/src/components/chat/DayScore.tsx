@@ -3,6 +3,8 @@ import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../../stores/useAppStore';
 import { useColors } from '../../context/ThemeContext';
+import { showToast } from '../../stores/useToast';
+import { Toaster } from '../Toaster';
 import { useLogManager } from '../../hooks/useLogManager';
 import { buildDayRows } from '../../utils/dayRows';
 import { targetsOf } from '../../utils/targets';
@@ -60,9 +62,16 @@ export function DayScore() {
     return () => clearTimeout(timer);
   }, [flashText]);
 
-  const remove = async (id: string, action: () => Promise<void>) => {
+  const remove = async (id: string, action: () => Promise<void>, done: string) => {
     setDeleting(id);
-    try { await action(); } finally { setDeleting(null); }
+    try {
+      await action();
+      showToast(done);
+    } catch {
+      showToast('No se pudo borrar. Intenta de nuevo.');
+    } finally {
+      setDeleting(null);
+    }
   };
 
   return (
@@ -214,8 +223,8 @@ export function DayScore() {
                               disabled={deleting !== null}
                               onPress={() =>
                                 row.kind === 'meal'
-                                  ? remove(row.key, () => deleteMeal(row.items[0].id!))
-                                  : remove(row.key, () => deleteExercise(row.item.id!))
+                                  ? remove(row.key, () => deleteMeal(row.items[0].id!), 'Registro borrado')
+                                  : remove(row.key, () => deleteExercise(row.item.id!), 'Registro borrado')
                               }
                               className="h-[26px] w-[26px] items-center justify-center rounded-lg"
                               style={{ opacity: deleting !== null ? 0.4 : 1 }}
@@ -234,7 +243,7 @@ export function DayScore() {
                                 <Text className="font-num text-sm text-night-ink">{formatKcal(item.calories)}</Text>
                                 <Pressable
                                   disabled={deleting !== null}
-                                  onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!))}
+                                  onPress={() => remove(`m-${item.id}`, () => deleteMeal(item.id!), `${item.name} borrado`)}
                                   className="h-[26px] w-[26px] items-center justify-center rounded-lg"
                                   style={{ opacity: deleting !== null ? 0.4 : 1 }}
                                 >
@@ -251,6 +260,7 @@ export function DayScore() {
               )}
             </View>
           </View>
+          <Toaster mirror />
         </View>
       </Modal>
     </>

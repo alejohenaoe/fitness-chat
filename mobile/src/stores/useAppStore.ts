@@ -1,7 +1,8 @@
 // mobile: localStorage → expo-secure-store (async getAccessToken / clearTokens)
 import { create } from 'zustand';
+import { isAxiosError } from 'axios';
 import type { User, UserProfile, ChatMessage, DailyProgress, MealLog, ExerciseLog } from '../types';
-import api, { getAccessToken, getRefreshToken, setTokens, clearTokens } from '../services/api';
+import api, { getAccessToken, getRefreshToken, setTokens, clearTokens, onSessionExpired } from '../services/api';
 
 const AUTH_TIMEOUT = 30000;
 
@@ -15,6 +16,17 @@ interface AppStore {
   logout: () => void;
   initAuth: () => Promise<void>;
   loadTodayData: () => Promise<void>;
+
+  // mobile: estados de red y sesión
+  /** Se abrió la app sin conexión con una sesión guardada: se conserva y se reintenta. */
+  bootOffline: boolean;
+  /** El servidor rechazó la renovación del token: se avisa y se vuelve al inicio de sesión. */
+  sessionExpired: boolean;
+  expireSession: () => void;
+  /** Cargando la conversación y los totales de hoy (para no mostrar el chat vacío). */
+  todayLoading: boolean;
+  /** La conversación de hoy ya se trajo bien al menos una vez (si no, se reintenta al volver la red). */
+  todayLoaded: boolean;
 
   currentSessionMessages: ChatMessage[];
   addMessage: (message: ChatMessage) => void;
@@ -42,15 +54,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const access = await getAccessToken();
     const refresh = await getRefreshToken();
     if (!access || !refresh) {
-      set({ initialized: true });
+      set({ initialized: true, bootOffline: false });
       return;
     }
 
+    // mobile: sin respuesta del servidor (sin red o demasiado lenta) no se borra la sesión:
+    // se muestra "Sin conexión" con Reintentar.
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      clearTokens();
-      set({ initialized: true });
+      set({ initialized: true, bootOffline: true });
     }, AUTH_TIMEOUT);
 
     try {
@@ -59,13 +72,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
       clearTimeout(timer);
       const currentAccess = await getAccessToken();
       const currentRefresh = await getRefreshToken();
-      set({ user: data, token: currentAccess, refresh: currentRefresh, initialized: true });
+      set({ user: data, token: currentAccess, refresh: currentRefresh, initialized: true, bootOffline: false });
       get().loadTodayData();
-    } catch {
+    } catch (e) {
       if (timedOut) return;
       clearTimeout(timer);
+      if (isAxiosError(e) && !e.response) {
+        set({ initialized: true, bootOffline: true });
+        return;
+      }
       await clearTokens();
-      set({ initialized: true });
+      set({ initialized: true, bootOffline: false });
     }
   },
 
@@ -83,10 +100,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
       user: null, token: null, refresh: null,
       currentSessionMessages: [],
       todayMeals: [], todayExercises: [],
+      sessionExpired: false, todayLoading: true, todayLoaded: false,
     });
   },
 
+  bootOffline: false,
+  sessionExpired: false,
+  expireSession: () => {
+    if (!get().user || get().sessionExpired) return;
+    set({ sessionExpired: true });
+  },
+  todayLoading: true,
+  todayLoaded: false,
+
   loadTodayData: async () => {
+    set({ todayLoading: true });
     try {
       const [sessionRes, meals, exercises, dashboard] = await Promise.allSettled([
         api.get('/chat/sessions/today/'),
@@ -99,9 +127,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const sessionId = sessionRes.value.data.id ?? sessionRes.value.data[0]?.id;
         if (sessionId) {
           const { data: messages } = await api.get(`/chat/sessions/${sessionId}/messages/`);
-          set({ currentSessionMessages: messages });
+          set({ currentSessionMessages: messages, todayLoaded: true });
         } else {
-          set({ currentSessionMessages: [] });
+          set({ currentSessionMessages: [], todayLoaded: true });
         }
       }
       if (meals.status === 'fulfilled') set({ todayMeals: meals.value.data.logs || [] });
@@ -126,6 +154,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
     } catch {
       // silent fail — datos del día son opcionales al arrancar
+    } finally {
+      set({ todayLoading: false });
     }
   },
 
@@ -163,3 +193,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
   removeExercise: (exerciseId) =>
     set((s) => ({ todayExercises: s.todayExercises.filter((e) => e.id !== exerciseId) })),
 }));
+
+// mobile: api.ts avisa cuando el servidor rechaza la renovación del token.
+onSessionExpired(() => useAppStore.getState().expireSession());

@@ -12,10 +12,14 @@ import { remainingByMessage } from '../../src/utils/remaining';
 import { targetsOf } from '../../src/utils/targets';
 import { formatDayLabel } from '../../src/utils/format';
 import type { InputMode } from '../../src/components/chat/constants';
+import { OfflineBanner } from '../../src/components/OfflineBanner';
+import { Skeleton, SkeletonBlock } from '../../src/components/Skeleton';
+import { useOnline } from '../../src/services/network';
 
 export default function HoyScreen() {
   const { sendMessage, sendScan, messages, isTyping } = useChat();
-  const { todayMeals, todayExercises, user } = useAppStore();
+  const { todayMeals, todayExercises, user, todayLoading } = useAppStore();
+  const online = useOnline();
   const [inputMode, setInputMode] = useState<InputMode>('register');
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
@@ -38,6 +42,7 @@ export default function HoyScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-paper" edges={['top']}>
+      <OfflineBanner />
       <DayScore />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -56,8 +61,18 @@ export default function HoyScreen() {
             {formatDayLabel(firstDate)}
           </Text>
 
+          {/* Loading: la conversación de hoy aún no llega */}
+          {messages.length === 0 && todayLoading && (
+            <Skeleton>
+              <View className="items-end">
+                <SkeletonBlock height={44} width="62%" radius={18} />
+              </View>
+              <SkeletonBlock height={90} width="85%" radius={14} />
+            </Skeleton>
+          )}
+
           {/* Empty state */}
-          {messages.length === 0 && (
+          {messages.length === 0 && !todayLoading && (
             <View className="items-center py-6 px-4">
               <Text className="text-center text-ink-2 max-w-[30ch] leading-[1.5]">
                 Cuéntame qué comiste o qué ejercicio hiciste, escribiendo o con el micrófono.
@@ -91,7 +106,7 @@ export default function HoyScreen() {
           <ChatInput
             onSend={(value) => sendMessage(value, inputMode)}
             onScan={sendScan}
-            disabled={isTyping}
+            disabled={isTyping || !online}
             mode={inputMode}
             onModeChange={setInputMode}
           />

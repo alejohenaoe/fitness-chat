@@ -53,7 +53,11 @@ Dos diferencias:
    - El valor en desarrollo apuntará a la API local o de staging.
    - El valor en producción apuntará a `https://fitnesschat.vercel.app/api/v1/`.
 
-No cambia ninguna lógica de llamadas HTTP, interceptores ni manejo de errores.
+No cambia ninguna lógica de llamadas HTTP ni de interceptores, salvo el cambio 3.
+
+3. **Sesión vencida (Fase 7.2).** `onSessionExpired(fn)` registra un aviso que se llama cuando
+   el servidor rechaza la renovación del token (o no hay refresh). Si la renovación falla
+   **sin respuesta** (sin red), los tokens se conservan en vez de borrarse. Marcado `// mobile:`.
 
 ### `frontend/src/stores/useAppStore.ts` → `mobile/src/stores/useAppStore.ts`
 
@@ -61,7 +65,10 @@ Una diferencia:
 
 - La función `initAuth` lee tokens de `localStorage` para hidratar el store al arrancar.
   En mobile, `initAuth` usará `SecureStore.getItemAsync` (async).
-- El resto del store (Zustand, tipos, selectores) se copia sin cambios.
+- El resto del store (Zustand, tipos, selectores) se copia sin cambios, salvo:
+- **Fase 7.2 (marcado `// mobile:`):** `bootOffline` (si la app abre sin red, `initAuth` conserva
+  la sesión en vez de borrarla), `sessionExpired` / `expireSession` (diálogo "Tu sesión venció"),
+  y `todayLoading` / `todayLoaded` en `loadTodayData` (esqueleto del chat y reintento al volver la red).
 
 ---
 
