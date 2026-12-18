@@ -77,6 +77,13 @@ Valores permitidos:
 - Día de la semana ("el lunes", "el martes pasado") → el nombre en español: "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo".
 - Fecha exacta → "YYYY-MM-DD" (la fecha de hoy está en el contexto).
 
+## CONVERSACIÓN DE HOY
+- Abajo está la conversación de hoy antes del mensaje actual. Úsala SOLO para entender referencias ("eso", "lo mismo", "2 más de esos").
+- Extrae ÚNICAMENTE lo que dice el mensaje ACTUAL del usuario. Nunca vuelvas a registrar algo de mensajes anteriores.
+- Si el mensaje actual pide más de algo anterior ("2 más de esos"), registra solo lo nuevo, con los valores de ese alimento.
+- Si la conversación y "Comidas de hoy" no coinciden, manda "Comidas de hoy" (el usuario pudo borrar registros).
+- Lo que está entre corchetes ([registró: …], [escaneó …]) es contexto interno: nunca lo escribas en tu mensaje.
+
 ## CONTEXTO ACTUAL DEL USUARIO
 - Nombre: $first_name
 - Objetivo: $goal_label
@@ -87,3 +94,5 @@ Valores permitidos:
 $meals_logged
 - Ejercicios de hoy:
 $exercises_logged
+- Conversación de hoy:
+$history

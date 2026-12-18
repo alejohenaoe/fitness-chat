@@ -158,11 +158,70 @@ def _check_energy_consistency(foods) -> None:
             }, ensure_ascii=False))
 
 
+# Historial (Fase 8.3): cada mensaje se recorta; el resumen entre corchetes solo lo ve la IA.
+_HISTORY_MAX_CHARS = 300
+_INTERNAL_NOTE_RE = re.compile(r"\s*\[(?:registró|escaneó)[^\]]*\]", re.IGNORECASE)
+# Respuestas de error guardadas antes de existir la marca ai_error.
+_ERROR_REPLIES = (
+    "He alcanzado mi límite de consultas",
+    "Ocurrió un error al procesar tu mensaje",
+    "No pude leer la etiqueta",
+)
+
+
+def _short(text: str) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= _HISTORY_MAX_CHARS else text[:_HISTORY_MAX_CHARS - 1] + "…"
+
+
+def _registered_summary(data: dict) -> str:
+    parts = []
+    for f in data.get("extracted_foods") or []:
+        if isinstance(f, dict):
+            grams = _number(f.get("quantity_grams"))
+            parts.append(f"{f.get('name', '')} {grams:.0f}g" if grams else f"{f.get('name', '')}")
+    for e in data.get("extracted_exercises") or []:
+        if isinstance(e, dict):
+            minutes = _number(e.get("duration_minutes"))
+            parts.append(f"{e.get('name', '')} {minutes:.0f}min" if minutes else f"{e.get('name', '')}")
+    return ", ".join(p for p in parts if p.strip())
+
+
+def _format_history(history) -> str:
+    """Conversación de hoy en texto compacto. Sin errores, sin fotos, sin el mensaje actual."""
+    lines = []
+    for msg in history or []:
+        role = msg.get("role")
+        content = msg.get("content") or ""
+        data = msg.get("extracted_data") if isinstance(msg.get("extracted_data"), dict) else {}
+        if role == "assistant":
+            if data.get("ai_error") or content.startswith(_ERROR_REPLIES):
+                continue
+            line = f"- Asistente: {_short(content)}"
+            summary = _registered_summary(data)
+            if summary:
+                line += f" [registró: {summary}]"
+        elif role == "user":
+            if not content.strip() and data.get("image_data"):
+                line = "- Usuario: [escaneó una etiqueta]"
+            elif content.strip():
+                line = f"- Usuario: {_short(content)}"
+            else:
+                continue
+        else:
+            continue
+        lines.append(line)
+    return "\n".join(lines) or "(todavía no hay mensajes hoy)"
+
+
 def _normalize_result(parsed: dict, user_mode: str) -> dict:
     """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato."""
     if not isinstance(parsed, dict):
         parsed = {"message": str(parsed)}
     parsed.setdefault("message", "")
+    if isinstance(parsed["message"], str):
+        # La IA podría imitar el resumen interno del historial: el usuario nunca debe verlo.
+        parsed["message"] = _INTERNAL_NOTE_RE.sub("", parsed["message"]).strip()
     parsed.setdefault("message_type", "text")
     parsed.setdefault("extracted_foods", [])
     parsed.setdefault("extracted_exercises", [])
@@ -292,9 +351,10 @@ class AIService:
         daily_context: dict,
         current_time: datetime,
         user_mode: str = "food",
+        history=None,
     ) -> dict:
         system_prompt = self._build_system_prompt(
-            user_profile, daily_context, current_time, user_mode
+            user_profile, daily_context, current_time, user_mode, history
         )
 
         last_error = None
@@ -525,7 +585,8 @@ class AIService:
             return "noche"
 
     def _build_system_prompt(
-        self, profile, daily_context: dict, current_time: datetime, user_mode: str = "food"
+        self, profile, daily_context: dict, current_time: datetime, user_mode: str = "food",
+        history=None,
     ) -> str:
         current_time = _to_user_time(current_time, profile)
         hour = current_time.hour
@@ -571,4 +632,5 @@ class AIService:
             carbs_consumed=f"{daily_context.get('carbs_g', 0):.0f}",
             fat_consumed=f"{daily_context.get('fat_g', 0):.0f}",
             weight_kg=profile.weight_kg,
+            history=_format_history(history),
         )

@@ -37,6 +37,17 @@ MET_VALUES = {
     "other": {"low": 3, "moderate": 4, "high": 5, "very_high": 6},
 }
 
+# Mensajes de la conversación de hoy que se le envían a la IA (Fase 8.3).
+HISTORY_MESSAGES = 10
+
+
+def _error_flag(usage) -> dict:
+    """Marca las respuestas que fallaron (límite de Groq o error) para dejarlas fuera del historial."""
+    if isinstance(usage, dict) and usage.get("status") in ("rate_limited", "error"):
+        return {"ai_error": True}
+    return {}
+
+
 def calculate_calories_burned(exercise_type, intensity, duration_minutes, weight_kg):
     met = MET_VALUES.get(exercise_type, MET_VALUES["other"]).get(intensity, 4)
     hours = duration_minutes / 60
@@ -112,10 +123,16 @@ class ChatMessageView(APIView):
         )
 
         daily_context = self._daily_context(user, today)
+        # Historial: los últimos mensajes de hoy (sin el actual), para entender "eso" o "2 más de esos".
+        history = list(
+            session.messages.exclude(id=user_message.id)
+            .order_by("-created_at")
+            .values("role", "content", "extracted_data")[:HISTORY_MESSAGES]
+        )[::-1]
         now = timezone.now()
         ai = AIService()
         result = ai.process_user_message(
-            message_content, user.profile, daily_context, now, forced_mode
+            message_content, user.profile, daily_context, now, forced_mode, history=history
         )
         record_usage(user, forced_mode, ai.last_usage)
         if forced_mode == "register" and result.get("extracted_foods"):
@@ -189,6 +206,7 @@ class ChatMessageView(APIView):
             "extracted_foods": result.get("extracted_foods", []),
             "extracted_exercises": result.get("extracted_exercises", []),
             "daily_analysis": result.get("daily_analysis", {}),
+            **_error_flag(ai.last_usage),
         }
         assistant_message = ChatMessage.objects.create(
             session=session,
@@ -370,6 +388,7 @@ class ChatScanView(APIView):
             "extracted_foods": result.get("extracted_foods", []),
             "extracted_exercises": result.get("extracted_exercises", []),
             "daily_analysis": result.get("daily_analysis", {}),
+            **_error_flag(ai.last_usage),
         }
         assistant_message = ChatMessage.objects.create(
             session=session,

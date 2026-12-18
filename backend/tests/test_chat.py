@@ -675,3 +675,137 @@ class Per100gEndToEndTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         meal = MealLog.objects.get(user=self.user)
         self.assertEqual((meal.calories, meal.protein_g), (150, 5))
+
+
+# ── Paso 8.3: historial de la conversación de hoy ───────────────────────────
+
+class HistoryInViewTests(TestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _today_session(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from apps.chat.models import ChatSession
+        session, _ = ChatSession.objects.get_or_create(
+            user=self.user, date=datetime.now(ZoneInfo("America/Bogota")).date())
+        return session
+
+    @patch("apps.chat.views.AIService")
+    def test_history_reaches_ai_without_current_message(self, mock_ai):
+        from apps.chat.models import ChatMessage
+        session = self._today_session()
+        ChatMessage.objects.create(session=session, role="user", content="Almorcé salmón")
+        ChatMessage.objects.create(session=session, role="assistant", content="Registrado, Ana",
+                                   extracted_data={"extracted_foods": [{"name": "salmón", "quantity_grams": 150}]})
+        mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
+        self.client.post("/api/v1/chat/message/", {"message": "¿eso es mucha proteína?", "mode": "ask"},
+                         format="json")
+        history = mock_ai.return_value.process_user_message.call_args.kwargs["history"]
+        self.assertEqual([h["content"] for h in history], ["Almorcé salmón", "Registrado, Ana"])
+
+    @patch("apps.chat.views.AIService")
+    def test_history_is_capped_to_last_10(self, mock_ai):
+        from apps.chat.models import ChatMessage
+        from apps.chat.views import HISTORY_MESSAGES
+        session = self._today_session()
+        for i in range(15):
+            ChatMessage.objects.create(session=session, role="user", content=f"m{i}")
+        mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
+        self.client.post("/api/v1/chat/message/", {"message": "hola", "mode": "ask"}, format="json")
+        history = mock_ai.return_value.process_user_message.call_args.kwargs["history"]
+        self.assertEqual(len(history), HISTORY_MESSAGES)
+        self.assertEqual(history[-1]["content"], "m14")
+        self.assertEqual(history[0]["content"], "m5")
+
+    @patch("apps.chat.views.AIService")
+    def test_failed_reply_is_flagged(self, mock_ai):
+        mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
+        mock_ai.return_value.last_usage = {"status": "rate_limited", "model": "openai/gpt-oss-120b"}
+        data = self.client.post("/api/v1/chat/message/", {"message": "hola", "mode": "ask"},
+                                format="json").json()
+        self.assertTrue(data["assistant_message"]["extracted_data"]["ai_error"])
+
+    @patch("apps.chat.views.AIService")
+    def test_ok_reply_is_not_flagged(self, mock_ai):
+        mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
+        mock_ai.return_value.last_usage = {"status": "ok"}
+        data = self.client.post("/api/v1/chat/message/", {"message": "hola", "mode": "ask"},
+                                format="json").json()
+        self.assertNotIn("ai_error", data["assistant_message"]["extracted_data"])
+
+
+class FormatHistoryTests(TestCase):
+    def _fmt(self, history):
+        from apps.ai.service import _format_history
+        return _format_history(history)
+
+    def test_empty(self):
+        self.assertEqual(self._fmt([]), "(todavía no hay mensajes hoy)")
+
+    def test_assistant_gets_internal_summary(self):
+        text = self._fmt([
+            {"role": "user", "content": "Almorcé salmón con quinoa", "extracted_data": {
+                "extracted_foods": [{"name": "salmón", "quantity_grams": 150}]}},
+            {"role": "assistant", "content": "Registrado, Ana 😊", "extracted_data": {
+                "extracted_foods": [{"name": "salmón a la plancha", "quantity_grams": 150},
+                                    {"name": "quinoa", "quantity_grams": 100}],
+                "extracted_exercises": [{"name": "correr", "duration_minutes": 30}]}},
+        ])
+        self.assertEqual(text, "- Usuario: Almorcé salmón con quinoa\n"
+                               "- Asistente: Registrado, Ana 😊 [registró: salmón a la plancha 150g, quinoa 100g, correr 30min]")
+
+    def test_errors_are_excluded(self):
+        text = self._fmt([
+            {"role": "user", "content": "hola", "extracted_data": {}},
+            {"role": "assistant", "content": "Algo raro", "extracted_data": {"ai_error": True}},
+            {"role": "assistant", "content": "He alcanzado mi límite de consultas por hoy.", "extracted_data": {}},
+            {"role": "assistant", "content": "Ocurrió un error al procesar tu mensaje. Intenta de nuevo.",
+             "extracted_data": {}},
+        ])
+        self.assertEqual(text, "- Usuario: hola")
+
+    def test_scan_has_no_image(self):
+        text = self._fmt([{"role": "user", "content": "",
+                           "extracted_data": {"image_data": "data:image/jpeg;base64,AAAA"}}])
+        self.assertEqual(text, "- Usuario: [escaneó una etiqueta]")
+        self.assertNotIn("base64", text)
+
+    def test_long_messages_are_truncated(self):
+        text = self._fmt([{"role": "user", "content": "a" * 1000, "extracted_data": {}}])
+        self.assertLessEqual(len(text), len("- Usuario: ") + 300)
+        self.assertTrue(text.endswith("…"))
+
+
+class HistoryPromptTests(TestCase):
+    def setUp(self):
+        from apps.ai.service import AIService
+        self.ai = AIService.__new__(AIService)
+        self.profile = make_user().profile
+
+    def test_history_goes_last_in_both_prompts(self):
+        from django.utils import timezone
+        history = [{"role": "user", "content": "Almorcé salmón", "extracted_data": {}}]
+        for mode in ("register", "ask"):
+            p = self.ai._build_system_prompt(self.profile, _PROFILE_CONTEXT, timezone.now(), mode, history)
+            self.assertTrue(p.rstrip().endswith("- Usuario: Almorcé salmón"))
+            self.assertIn("CONVERSACIÓN DE HOY", p)
+
+    def test_register_prompt_forbids_re_extracting(self):
+        from django.utils import timezone
+        p = self.ai._build_system_prompt(self.profile, _PROFILE_CONTEXT, timezone.now(), "register")
+        self.assertIn("Nunca vuelvas a registrar algo de mensajes anteriores", p)
+
+
+@patch("apps.ai.service.Groq")
+class InternalNoteNeverShownTests(TestCase):
+    def test_bracket_summary_is_stripped_from_reply(self, mock_groq):
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps({
+            "message": "Registrado, Ana 😊 [registró: café 240g]", "message_type": "food_log",
+            "extracted_foods": [], "extracted_exercises": []}))
+        result = AIService().process_user_message("y un café", make_user().profile, _PROFILE_CONTEXT,
+                                                  timezone.now(), "register", history=[])
+        self.assertEqual(result["message"], "Registrado, Ana 😊")
