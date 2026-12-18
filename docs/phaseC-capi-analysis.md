@@ -1,0 +1,161 @@
+# Fase C — Capi, la mascota: análisis
+
+> Estado: **aprobado** (2026-12-18), con todas las recomendaciones de la sección 8. Rama `feat/phaseC-capi`.
+> Diseño: `docs/capi.md`. Dibujos: `mobile/assets/capi/`. Maquetas: tablero «FitnessChat móvil — maquetas» (páginas «Maquetas de la app» y «Mascota»).
+> Rama de partida: `main` en `57d5935` (Fase 8.1–8.4 ya fusionada, PR #29).
+
+Sigue la regla del plan (`docs/PLAN_MOBILE_APP.md`): (1) releer el código, (2) quién depende de él, (3) alcance, (4) riesgos y cómo se detectan, (5) ajustes a fases siguientes, (6) aprobación.
+
+---
+
+## 1. Qué se leyó
+
+- **App móvil:** `app/_layout.tsx`, `app/(tabs)/_layout.tsx`, `app/(tabs)/hoy.tsx`, `app/(auth)/login.tsx`, `src/hooks/useChat.ts`, `src/hooks/useVoiceRecorder.ts`, `src/components/chat/ChatInput.tsx`, `DayScore.tsx`, `TypingIndicator.tsx`, `src/components/AppStatus.tsx`, `OfflineBanner.tsx`, `Toaster.tsx`, `src/services/network.ts`, `src/stores/useAppStore.ts`, `src/theme/colors.ts`, `app.json`, `package.json`.
+- **Servidor:** `apps/chat/views.py` (`ChatMessageView`, `ChatScanView`, la respuesta con `daily_update`, `foods_logged`, `exercises_logged`), `apps/chat/corrections.py` (8.4), `apps/users/views.py` (`HistoryView`).
+- **Dibujos:** `manifest.json` y los 57 PNG; tamaños comprobados.
+- **Maquetas:** el HTML de la pantalla del teléfono (`Main.dc.html`): tamaños, posiciones y la lógica que decide el estado de Capi.
+
+## 2. Hallazgos que cambian el plan
+
+### H1. Las correcciones de 8.4 se ven como comida nueva
+`ChatMessageView` agrega las tarjetas corregidas a `assistant_message.extracted_data.extracted_foods` (`views.py`, «Los corregidos se agregan aquí»). `useChat.applyResponse` usa justo eso para vibrar. Si Capi usara el mismo dato, «no, eran 200 g» haría comer y celebrar a Capi.
+**Regla:** Capi se fija en `foods_logged` y `exercises_logged` de la respuesta, que solo traen lo **nuevo**. `useChat` hoy no los lee. (De paso, la vibración también suena al corregir. Es un detalle que ya existía; se puede arreglar en C.3 con el mismo cambio. Ver decisión D9.)
+
+### H2. Registrar algo de «ayer» no cambia el día de hoy
+`foods_logged` incluye las comidas con `event_date` pasada, pero `daily_update` son los totales de **hoy**. Celebrar «+500 kcal» por la cena de ayer sería falso.
+**Regla:** la celebración y la píldora se calculan con la diferencia de los totales de hoy antes y después (lo mismo que ya hace el aviso «+500» de `DayScore`). Si no cambió nada hoy, no hay kcal que mostrar (decisión D5).
+
+### H3. El orden de prioridad de `capi.md` viene de los botones de demo de la maqueta
+En la maqueta, «gordito» y «durmiendo» solo salen con los botones de demo de Perfil, por eso van primero. En la app real, con ese orden, alguien que lleva 3 días pasado vería a Capi gordito **todo el tiempo**: no escucharía cuando graba, no pensaría cuando la IA responde y no se alegraría al registrar.
+**Propuesta:** primero lo que está pasando ahora y después el ánimo del día (decisión D1):
+
+| # | Estado | Tipo |
+|---|---|---|
+| 1 | Feliz (2,6 s tras registrar) | Momento |
+| 2 | Escuchando | Actividad |
+| 3 | Escaneando | Actividad |
+| 4 | Pensando (IA o transcripción) | Actividad |
+| 5 | Preocupado (sin conexión o error) | Aviso |
+| 6 | Saludando (2,6 s al entrar o al despertar) | Momento |
+| 7 | Caminando (al cambiar de pestaña) | Momento |
+| 8 | Durmiendo | Ánimo |
+| 9 | Gordito | Ánimo |
+| 10 | Lleno | Ánimo |
+| 11 | Quieto | Por defecto |
+
+Durmiendo queda debajo de las actividades, así que nunca duerme mientras se usa la app.
+
+### H4. El corredor no es pixel art limpio
+Los 51 cuadros de frente son de 296 × 320 (cuadrícula de 37 × 40 a 8×). Los 6 de `runner/` son de **272 × 268**. No siguen esa cuadrícula y tienen los bordes suavizados (es la hoja original de Alejo). Por eso no pueden verse «nítidos sin suavizado» como los demás. Se muestran a su propia proporción, y la regla de nitidez de la lista de paridad no aplica al corredor. No bloquea; queda anotado.
+
+### H5. La maqueta dibuja a Capi con cuadritos (SVG), no con PNG
+Las maquetas dibujan cada cuadro como un SVG de 37 × 40 rectángulos con `crispEdges`, a tamaños no enteros (esquina 46,2 px, pensando 25,4 px, centro 92,5 px, comer 120,2 px, celebración 138,8 px). En React Native, `<Image>` no tiene una opción para escalar sin suavizado. Hay dos caminos, y C.1 los compara en los dos teléfonos (decisión D2):
+
+- **A. PNG a un tamaño que encaje con los píxeles reales:** `tamaño = 37 × k / PixelRatio.get()` (k entero). Los PNG ya están hechos y son 8×, así que siempre se reducen. Reducir a un múltiplo exacto se ve nítido. Por ejemplo, la esquina con k = 4 da 148 px reales: unos 49 pt en un iPhone de 3× y 56 dp en un Android de 2,625×.
+- **B. Dibujarlo con `react-native-svg`** (ya instalado), como la maqueta. Siempre nítido, a cualquier tamaño. Riesgos: líneas finas entre rectángulos vecinos en Android y más trabajo al dibujar. Se mitiga juntando los píxeles seguidos del mismo color.
+
+Recomendación: probar A primero, porque es lo más simple y ya está todo listo. B queda de respaldo.
+
+### H6. La esquina choca con dos cosas que ya existen
+- **`DayScore`** ocupa todo el ancho arriba en Hoy. La maqueta le deja hueco a Capi con `margin: 4px 64px 0 10px`. En la app es `mx-2.5`, así que se cambia el margen derecho a 64.
+- **`Toaster`** sale arriba (`top: insets.top + 6`, de borde a borde), en el mismo lugar que la burbuja de Capi (`safeTop + 4`). Regla: si hay un aviso, la burbuja no sale (o se cierra).
+- La esquina de la maqueta: botón de 50 × 58 en `right: 8`, `top: safeTop − 6`. Diario, Progreso y Perfil no tienen nada arriba a la derecha (el «Editar» de Perfil está dentro del contenido). Se comprueba en el teléfono.
+
+### H7. «Escuchando», «transcribiendo» y «escaneando» no están en un lugar común
+- Grabar (`voice.recording`) y transcribir (`transcribing`) viven dentro de `ChatInput`.
+- El escaneo usa el mismo `isAiTyping` que un mensaje normal.
+- Los errores solo muestran un aviso, y `extracted_data.ai_error` (límite de Groq o fallo de la IA) no se lee en ninguna parte.
+
+Hay que avisarle a Capi de todo eso desde donde pasa. Se hace con un store propio de Capi (zustand, como `useToast`) para no tocar la forma de `useAppStore`.
+
+### H8. Lo demás ya está
+- **Gordito:** `GET /dashboard/history/?days=N` da por día `net_calories`, `calorie_target` y `meals_count`. Diario y Progreso ya lo usan. **El servidor no cambia.**
+- **Lleno y meta:** `daily_update` trae `net_calories` y `calorie_target`, y `targetsOf(profile)` da la meta.
+- **Primer registro del día:** `todayMeals` y `todayExercises` vacíos antes de enviar.
+- **Sin conexión:** `useOnline()`.
+- **Reducir movimiento:** `useReducedMotion()` de Reanimated, que ya se usa en `DayScore`, `Skeleton` y `TypingIndicator`.
+- **Sin paquetes nuevos para C.1–C.4:** Reanimated, SVG y Haptics ya están instalados. C.5 necesita `expo-splash-screen`, que no está.
+
+## 3. Quién depende de lo que se toca
+
+| Archivo | Lo usan | Riesgo |
+|---|---|---|
+| `useChat.ts` | `hoy.tsx` (texto y escaneo) | Romper el envío. Solo se **agrega** un aviso a Capi después de `applyResponse`; el flujo actual no cambia. |
+| `ChatInput.tsx` | `hoy.tsx` | Solo se agregan avisos (empezó o terminó de grabar o transcribir). |
+| `DayScore.tsx` | `hoy.tsx` | Solo cambia el margen derecho. |
+| `TypingIndicator.tsx` | `hoy.tsx` | Se reemplazan los puntos por Capi pensando + «Capi está pensando…» (como la maqueta). |
+| `hoy.tsx` | Pestaña Hoy | El estado vacío pasa a Capi grande en el centro. |
+| `(tabs)/_layout.tsx` | Todas las pestañas | Aquí se montan la esquina y los momentos. Cuidado con no bloquear toques (`pointerEvents`). |
+| `login.tsx` | Entrar | Capi saludando en grande. |
+| `app/_layout.tsx` | Toda la app | C.4/C.5: pantalla de inicio animada. Es lo más delicado: si falla, la app no abre. |
+| `app.json`, `package.json` | Compilación nativa | C.5: ícono, pantalla de inicio y `expo-splash-screen`. Necesita compilar la app de nuevo (no llega por actualización). |
+
+**No se tocan:** el servidor, la web (`frontend/`), los archivos copiados de la web (`types`, `utils`, `constants/meals.ts`, `services/api.ts`, `useAppStore.ts`). Así no se rompe el mapa de `docs/phase3-mobile-code-map.md`. Capi es solo del móvil; la web se queda sin mascota a propósito.
+
+## 4. Alcance y archivos
+
+### Nuevos (`mobile/src/`)
+- `components/capi/frames.ts`: los `require()` de los 57 PNG con sus duraciones (Metro necesita `require` fijos; los datos salen de `manifest.json`).
+- `components/capi/Capi.tsx`: `<Capi state="…" size={…} />`. Pone los cuadros uno encima de otro y cambia cuál se ve con un temporizador. Así no parpadea al cargar el siguiente (igual que la maqueta).
+- `components/capi/CapiCompanion.tsx`: la esquina, la burbuja al tocar y su texto según el estado.
+- `components/capi/CapiMoments.tsx`: comer, correr, la celebración grande (fondo oscuro, confeti con Reanimated, trofeo) y la píldora pequeña.
+- `components/capi/CapiStage.tsx`: Capi grande en el centro sin datos y el vuelo a la esquina.
+- `stores/useCapi.ts`: lo que está pasando (grabando, transcribiendo, escaneando, error, momento en curso) y una cola de momentos.
+- `utils/capiMood.ts`: una función pura que, con los datos, devuelve el estado según la prioridad de H3, y el cálculo de gordito y de la meta. Sin pantalla, fácil de revisar.
+
+### Se modifican
+`useChat.ts`, `ChatInput.tsx`, `DayScore.tsx`, `TypingIndicator.tsx`, `hoy.tsx`, `(tabs)/_layout.tsx`, `login.tsx`. En C.4 y C.5 también `app/_layout.tsx`, `app.json` y `package.json`.
+
+### Fuera de esta fase
+Rachas y trofeo por varios días (necesitan el servidor); Capi en la web; sonidos; elegir la mascota o apagarla en Perfil (ver D10).
+
+## 5. Pasos (cada uno con su revisión)
+
+| Paso | Qué | Se comprueba en el teléfono |
+|---|---|---|
+| **C.1** | `Capi.tsx` + `frames.ts`. Pantalla de prueba temporal con todos los estados a los tamaños de la maqueta, camino A y B. | Nitidez en iPhone y Android, en claro y oscuro; que no parpadee al cambiar de cuadro. **Aquí se elige A o B.** Se borra la pantalla de prueba. |
+| **C.2** | `useCapi` + `capiMood` + `CapiCompanion` en la esquina de las 4 pestañas. Avisos desde `ChatInput` y `useChat`. Margen de `DayScore`. Gordito con `history`. Durmiendo. | Cada estado sale cuando debe (grabar, escanear, IA, sin red, error de Groq, cambiar de pestaña); la burbuja y el aviso no se pisan; los toques pasan. |
+| **C.3** | `CapiMoments` + `CapiStage`: comer, correr, celebraciones, trofeo, sin datos y vuelo. Reglas H1 y H2. | Registrar comida, ejercicio, las dos, algo de ayer, una corrección y pasarse de la meta: cada caso da lo esperado. «Reducir movimiento» activado. |
+| **C.4** | «Capi está pensando…» en el chat, Capi saludando al entrar, caminando en las cargas. | Entrar, salir y volver a entrar; abrir sin red. |
+| **C.5** | Ícono A y pantalla de inicio 1 en `app.json`, `npx expo install expo-splash-screen`, pantalla animada igual al soltar la nativa. Antes, revisar la doc de SDK 58 (`docs.expo.dev/versions/v58.0.0/`) como pide `mobile/AGENTS.md`. | Compilación de desarrollo nueva: ícono (también el adaptable y el monocromo de Android) y que no se note el paso de la imagen fija a la animada. |
+
+Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servidor no se toca, así que sus pruebas no hacen falta (se pueden correr igual). La app móvil no tiene pruebas automáticas, por eso la lógica de estados va en `capiMood.ts`, pura y fácil de revisar.
+
+## 6. Riesgos
+
+| Riesgo | Cómo se detecta o evita |
+|---|---|
+| Capi borroso | C.1 en los dos teléfonos antes de seguir (H5). |
+| Celebrar correcciones o registros de ayer | Reglas H1 y H2; casos de prueba de C.3. |
+| La capa de momentos bloquea toques o el teclado | `pointerEvents="none"` salvo la celebración grande (se cierra al tocar); probar escribir justo después de registrar. |
+| Se tapa con el aviso, la barra sin conexión o `DayScore` | H6; revisión en el teléfono en C.2. |
+| Va lento en Android de gama baja | Pocos cuadros (2–6) a 1–7 cuadros por segundo, un temporizador por Capi visible y en pausa cuando la app está en segundo plano (`AppState`). |
+| Molesta (demasiadas celebraciones) | Sale solo lo que dice `capi.md`; probar un día real. D10 deja abierta la opción de apagarlo. |
+| La pantalla de inicio animada falla y la app no abre | C.5 al final; la imagen nativa sigue siendo la fija y la animada se suelta siempre con un tiempo máximo. |
+| Capi se pierde en modo oscuro | El contorno `#24140B` sobre el fondo oscuro `#101113` casi no se ve. Se revisa en C.1; si hace falta, un círculo suave detrás en oscuro. |
+| Lector de pantalla | La esquina es un botón con «Capi: ⟨estado⟩»; la burbuja y las celebraciones se anuncian (`accessibilityLiveRegion` / `announceForAccessibility`). |
+| El texto de gordito suena a regaño (datos de salud) | El texto ya es amable; se revisa con datos reales. |
+
+## 7. Ajustes a otras fases
+
+- **Fase 9:** quitar «app icons and splash screen», porque pasan a C.5. La compilación de C.5 sirve de primera prueba para la Fase 9.
+- **`docs/capi.md`:** cambiar el orden de prioridad si se aprueba D1 y apuntar H4 (el corredor queda fuera de la regla de nitidez).
+- **`docs/phase1-parity-checklist.md` §8:** el mismo orden de prioridad; «Pixel art nítido» queda para los cuadros de frente.
+- **Fase 8 (8.5–8.7):** solo es del servidor. Mientras no cambie `foods_logged`, `exercises_logged` ni `daily_update`, no afecta a Capi. Si 8.5 cambia el formato de salida, hay que revisar que esos campos sigan iguales (las pruebas de contrato ya lo vigilan).
+
+## 8. Decisiones para aprobar
+
+| # | Pregunta | Recomendación |
+|---|---|---|
+| D1 | Orden de prioridad | El de H3 (lo que pasa ahora antes que el ánimo). |
+| D2 | Cómo dibujarlo | Probar A (PNG) y B (SVG) en C.1; quedarse con A si se ve nítido. |
+| D3 | Gordito | Contar hacia atrás desde **ayer**: 3 días seguidos con registros y `net_calories > calorie_target`. Los días sin registros cortan la cuenta. Se consulta al abrir la app y al cambiar de día. |
+| D4 | Durmiendo | 3 minutos sin tocar la pantalla con la app abierta, o de 22:00 a 6:00 tras 30 s sin tocar. Al tocarlo, saluda. |
+| D5 | Registro de otro día («ayer») | Capi feliz 2,6 s, sin celebración ni kcal. |
+| D6 | Comida que pasa la meta | Capi come (1,8 s) y luego queda lleno, sin celebración. |
+| D7 | Trofeo | Solo al **entrar** en la franja de 150 kcal o menos, una vez al día. |
+| D8 | Comida y ejercicio en el mismo mensaje | Gana el ejercicio: corre y luego una sola celebración grande. |
+| D9 | Vibración al corregir (detalle que ya existía) | Arreglarlo en C.3 usando `foods_logged`/`exercises_logged`. |
+| D10 | Interruptor para apagar a Capi en Perfil | Fuera de esta fase; decidir tras usarlo unos días. |
+| D11 | Saludo al abrir la app con la sesión guardada | Sí, el mismo saludo de 2,6 s en la esquina (como al iniciar sesión). |
+| D12 | Rama | `feat/phaseC-capi` desde `main`. Primer commit: este análisis, los dibujos y los cambios del plan. Un PR al final o uno por paso, como prefieras. |
