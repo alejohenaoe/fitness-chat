@@ -933,3 +933,37 @@ class CorrectionsTests(TestCase):
         system_prompt = mock_groq.return_value.chat.completions.create.call_args.kwargs["messages"][0]["content"]
         self.assertIn("[corrigió: salmón a la plancha 200g]", system_prompt)
         self.assertNotIn("[registró: salmón a la plancha 200g]", system_prompt)
+
+
+@patch("apps.ai.service.Groq")
+class AlreadyLoggedTests(TestCase):
+    """Si la IA no duplica algo ya registrado hoy, el servidor le avisa al usuario."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+        from apps.chat.models import ChatSession
+        from django.utils import timezone as dj_tz
+        s = ChatSession.objects.create(user=self.user, date=dj_tz.localdate())
+        self.meal = MealLog.objects.create(user=self.user, session=s, name="salmón a la plancha",
+                                           quantity_grams=150, calories=309, protein_g=30, fat_g=18)
+
+    def _send(self, mock_groq, reply):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(reply)
+        return self.client.post("/api/v1/chat/message/", {"message": "almorcé salmón y un café",
+                                                          "mode": "register"}, format="json").json()
+
+    def test_note_is_added_and_nothing_duplicated(self, mock_groq):
+        data = self._send(mock_groq, _register_reply(
+            message="Listo, registré el café.", already_logged=[{"id": self.meal.id}],
+            extracted_foods=[{"name": "café americano", "quantity_grams": 240, "calories_per_100g": 2,
+                              "protein_per_100g": 0.1, "carbs_per_100g": 0, "fat_per_100g": 0}]))
+        self.assertEqual(MealLog.objects.filter(user=self.user, name="salmón a la plancha").count(), 1)
+        self.assertEqual(MealLog.objects.filter(user=self.user).count(), 2)
+        self.assertEqual(data["assistant_message"]["content"],
+                         'Listo, registré el café. Salmón a la plancha ya estaba registrado hoy, así que no lo '
+                         'dupliqué. Si fue otra porción, dime "otro salmón a la plancha".')
+
+    def test_unknown_id_in_already_logged_adds_nothing(self, mock_groq):
+        data = self._send(mock_groq, _register_reply(message="Listo.", already_logged=[{"id": 999999}]))
+        self.assertEqual(data["assistant_message"]["content"], "Listo.")

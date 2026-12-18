@@ -36,10 +36,11 @@ Responde SOLO con JSON puro (sin markdown, sin backticks, sin texto antes ni des
   "updated_foods": [{"id": 812, "quantity_grams": 200}],
   "deleted_foods": [{"id": 815}],
   "updated_exercises": [{"id": 33, "duration_minutes": 45}],
-  "deleted_exercises": [{"id": 34}]
+  "deleted_exercises": [{"id": 34}],
+  "already_logged": [{"id": 812}]
 }
 
-Las 4 últimas listas van vacías ([]) salvo que el usuario corrija o borre algo ya registrado HOY (ver abajo).
+updated_*, deleted_* y already_logged van vacías ([]) salvo en los casos que se explican abajo.
 
 Valores permitidos:
 - message_type: "food_log" (solo comida), "exercise_log" (solo ejercicio), "both" (ambos), "text" (no hay nada que registrar). Para correcciones o borrados usa el tipo del registro afectado.
@@ -97,6 +98,8 @@ Los registros de hoy aparecen en el contexto con su ID (#812). Úsalos solo así
 ## CONVERSACIÓN DE HOY
 - Abajo está la conversación de hoy antes del mensaje actual. Úsala SOLO para entender referencias ("eso", "lo mismo", "2 más de esos").
 - Extrae ÚNICAMENTE lo que dice el mensaje ACTUAL del usuario. Nunca vuelvas a registrar algo de mensajes anteriores.
+- Si algo del mensaje actual parece lo MISMO que ya está registrado hoy (mismo alimento y cantidad, poco después en la conversación), no lo dupliques: pon su "id" en already_logged. El servidor le avisa al usuario.
+- Si el usuario indica que es otra vez ("otro", "de nuevo", "también") o es otra comida del día (almorzó y ahora "cené salmón"), SÍ regístralo como nuevo.
 - Si el mensaje actual pide más de algo anterior ("2 más de esos"), registra solo lo nuevo, con los valores de ese alimento.
 - Si la conversación y "Comidas de hoy" no coinciden, manda "Comidas de hoy" (el usuario pudo borrar registros).
 - Lo que está entre corchetes ([registró: …], [corrigió: …], [borró: …], [escaneó …]) es contexto interno: nunca lo escribas en tu mensaje.

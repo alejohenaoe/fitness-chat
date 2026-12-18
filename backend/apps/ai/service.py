@@ -159,7 +159,7 @@ def _check_energy_consistency(foods) -> None:
 
 
 # Correcciones y borrados de registros de hoy (Fase 8.4); los aplica apps/chat/corrections.py.
-_CHANGE_LISTS = ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises")
+_CHANGE_LISTS = ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises", "already_logged")
 
 # Historial (Fase 8.3): cada mensaje se recorta; el resumen entre corchetes solo lo ve la IA.
 _HISTORY_MAX_CHARS = 300

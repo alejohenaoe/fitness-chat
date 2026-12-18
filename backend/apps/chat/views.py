@@ -46,6 +46,17 @@ _NOT_FOUND_ONLY = "No encontré ese registro para modificarlo."
 _NOT_FOUND_NOTE = " (No encontré uno de los registros para modificarlo.)"
 
 
+def _already_logged_note(names) -> str:
+    """Aviso del servidor cuando la IA no duplicó algo que ya estaba registrado hoy."""
+    if len(names) == 1:
+        name = names[0]
+        return f"{name[:1].upper()}{name[1:]} ya estaba registrado hoy, así que no lo dupliqué. " \
+               f"Si fue otra porción, dime \"otro {name}\"."
+    listed = ", ".join(names[:-1]) + " y " + names[-1]
+    return f"{listed[:1].upper()}{listed[1:]} ya estaban registrados hoy, así que no los dupliqué. " \
+           "Si fue otra porción, dime \"otro\" y el alimento."
+
+
 def _day_range(day):
     """Inicio y fin del día en Bogotá (el mismo rango que usa el contexto de la IA)."""
     start = datetime.combine(day, time.min, tzinfo=ZoneInfo("America/Bogota"))
@@ -204,7 +215,8 @@ class ChatMessageView(APIView):
 
         changes = None
         if forced_mode == "register" and any(
-            result.get(k) for k in ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises")
+            result.get(k) for k in ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises",
+                                    "already_logged")
         ):
             day_start, day_end = _day_range(today)
             changes = apply_changes(user, result, day_start, day_end, user.profile.weight_kg,
@@ -215,6 +227,8 @@ class ChatMessageView(APIView):
                                  or result.get("extracted_foods") or result.get("extracted_exercises"))
                 result["message"] = (result.get("message", "") + _NOT_FOUND_NOTE).strip() if did_something \
                     else _NOT_FOUND_ONLY
+            if changes["already_logged"]:
+                result["message"] = (result.get("message", "") + " " + _already_logged_note(changes["already_logged"])).strip()
 
         confirmed_type = result.get("message_type", "text")
         user_message.message_type = confirmed_type

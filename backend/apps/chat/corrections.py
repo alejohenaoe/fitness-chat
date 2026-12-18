@@ -141,4 +141,10 @@ def apply_changes(user, result: dict, day_start, day_end, weight_kg, calculate_c
         if ex:
             out["deleted"].append(ex.name)
             ex.delete()
+    # Lo que la IA consideró ya registrado: no se duplica, pero el usuario debe enterarse.
+    out["already_logged"] = []
+    for log_id, _ in _ids(result.get("already_logged")):
+        meal = meals.filter(id=log_id).first()
+        if meal and meal.name not in out["already_logged"]:
+            out["already_logged"].append(meal.name)
     return out
