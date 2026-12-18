@@ -232,7 +232,7 @@ class ChatMessageView(APIView):
         meals = MealLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         exercises = ExerciseLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         meals_list = list(
-            meals.order_by("-occurred_at").values("name", "meal_type", "calories")[:7]
+            meals.order_by("-occurred_at").values("name", "meal_type", "calories", "quantity_grams")[:7]
         )
         exercises_list = list(
             exercises.order_by("-occurred_at").values(

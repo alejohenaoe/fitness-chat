@@ -6,6 +6,7 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from string import Template
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from groq import Groq, RateLimitError
 from django.conf import settings
@@ -47,6 +48,75 @@ _TRANSCRIPTION_PROMPT = (
 TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
 _VISION_MODEL = "qwen/qwen3.8-27b"
 
+# Nivel de razonamiento por modelo (Groq): gpt-oss acepta low/medium/high (por defecto medium);
+# qwen3.8 solo none/default. Registrar y responder no necesitan razonar mucho: ahorra tokens y tiempo.
+_REASONING_EFFORT = {
+    "openai/gpt-oss-120b": "low",
+    "openai/gpt-oss-20b": "low",
+    "qwen/qwen3.8-27b": "none",
+}
+
+# Registrar pide estimaciones consistentes; responder admite más variación en el texto.
+_TEMPERATURE = {"register": 0.3, "ask": 0.7}
+
+# La IA ya no genera daily_analysis (ningún cliente lo usa); el servidor lo rellena para no cambiar el formato.
+_DEFAULT_DAILY_ANALYSIS = {
+    "status": "on_track",
+    "short_message": "",
+    "recommendations": [],
+    "next_meal_suggestion": "",
+}
+
+
+def _default_daily_analysis() -> dict:
+    return {**_DEFAULT_DAILY_ANALYSIS, "recommendations": []}
+
+
+def _normalize_result(parsed: dict, user_mode: str) -> dict:
+    """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato."""
+    if not isinstance(parsed, dict):
+        parsed = {"message": str(parsed)}
+    parsed.setdefault("message", "")
+    parsed.setdefault("message_type", "text")
+    parsed.setdefault("extracted_foods", [])
+    parsed.setdefault("extracted_exercises", [])
+    if not isinstance(parsed.get("daily_analysis"), dict) or not parsed["daily_analysis"]:
+        parsed["daily_analysis"] = _default_daily_analysis()
+    if user_mode == "ask":
+        # Preguntar nunca registra: sin listas no se dibujan tarjetas en el chat.
+        parsed["extracted_foods"] = []
+        parsed["extracted_exercises"] = []
+    return parsed
+
+
+def _to_user_time(current_time: datetime, profile) -> datetime:
+    """La vista pasa la hora en UTC; la IA debe ver la hora y la fecha del usuario (por defecto Bogotá)."""
+    if current_time.tzinfo is None:
+        return current_time
+    try:
+        tz = ZoneInfo(getattr(profile, "timezone", "") or "America/Bogota")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("America/Bogota")
+    return current_time.astimezone(tz)
+
+
+def _format_meals(meals) -> str:
+    lines = []
+    for m in meals or []:
+        grams = m.get("quantity_grams")
+        grams_txt = f" {grams:.0f}g" if isinstance(grams, (int, float)) and grams else ""
+        lines.append(f"  - {m.get('name', '')}{grams_txt} {float(m.get('calories') or 0):.0f}kcal ({m.get('meal_type', 'other')})")
+    return "\n".join(lines) or "  (ninguna)"
+
+
+def _format_exercises(exercises) -> str:
+    lines = [
+        f"  - {e.get('name', '')} {e.get('duration_minutes', 0)}min {float(e.get('calories_burned') or 0):.0f}kcal"
+        f" ({e.get('exercise_type', 'other')}, {e.get('intensity', 'moderate')})"
+        for e in exercises or []
+    ]
+    return "\n".join(lines) or "  (ninguno)"
+
 # Frases que Whisper inventa cuando el audio es silencio o ruido (vienen de subtítulos de videos).
 _SILENCE_HALLUCINATIONS = {
     "gracias", "muchas gracias", "gracias por ver", "gracias por ver el video",
@@ -68,7 +138,8 @@ def _usage_from_response(response) -> dict:
         "prompt_tokens": data.get("prompt_tokens"),
         "completion_tokens": data.get("completion_tokens"),
         "total_tokens": data.get("total_tokens"),
-        "cached_tokens": prompt_details.get("cached_tokens"),
+        # Según el proveedor, el caché viene dentro de prompt_tokens_details o en el primer nivel.
+        "cached_tokens": prompt_details.get("cached_tokens", data.get("cached_tokens")),
         "reasoning_tokens": completion_details.get("reasoning_tokens"),
     }
 
@@ -86,7 +157,8 @@ _FALLBACK_MODELS = [
 
 
 class AIService:
-    _system_tpl = _load_template("system_prompt.md")
+    _register_tpl = _load_template("register_prompt.md")
+    _ask_tpl = _load_template("ask_prompt.md")
     _summary_tpl = _load_template("daily_summary_prompt.md")
     _generic_tpl = _load_template("generic_prompt.md")
 
@@ -141,9 +213,11 @@ class AIService:
         used_model = ""
         attempts = 0
         started = time.monotonic()
+        temperature = _TEMPERATURE.get(user_mode, 0.3)
         for model in _FALLBACK_MODELS:
             attempts += 1
             used_model = model
+            extra = {"reasoning_effort": _REASONING_EFFORT[model]} if model in _REASONING_EFFORT else {}
             try:
                 response = self.client.chat.completions.create(
                     model=model,
@@ -152,7 +226,8 @@ class AIService:
                         {"role": "user", "content": user_message},
                     ],
                     max_tokens=2000,
-                    temperature=0.7,
+                    temperature=temperature,
+                    **({"extra_body": extra} if extra else {}),
                 )
                 raw = response.choices[0].message.content
                 last_error = None
@@ -180,12 +255,7 @@ class AIService:
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track",
-                    "short_message": "",
-                    "recommendations": [],
-                    "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             })
 
         # Limpiar posibles bloques markdown que el modelo anada
@@ -207,12 +277,7 @@ class AIService:
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track",
-                    "short_message": "",
-                    "recommendations": [],
-                    "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             }
         self.last_usage = {
             "model": used_model,
@@ -221,7 +286,7 @@ class AIService:
             "duration_ms": round((time.monotonic() - started) * 1000),
             **(_usage_from_response(response) if not last_error else {}),
         }
-        return parsed
+        return _normalize_result(parsed, user_mode)
 
     def process_image(self, image_bytes: bytes, current_time: datetime) -> dict:
         img = Image.open(BytesIO(image_bytes))
@@ -263,13 +328,7 @@ class AIService:
             '    "event_date": null\n'
             '  }],\n'
             '  "extracted_exercises": [],\n'
-            '  "message_type": "food_log",\n'
-            '  "daily_analysis": {\n'
-            '    "status": "on_track",\n'
-            '    "short_message": "",\n'
-            '    "recommendations": [],\n'
-            '    "next_meal_suggestion": ""\n'
-            '  }\n'
+            '  "message_type": "food_log"\n'
             '}'
         )
 
@@ -306,9 +365,7 @@ class AIService:
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track", "short_message": "", "recommendations": [], "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             })
 
         raw = raw.strip()
@@ -329,9 +386,7 @@ class AIService:
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track", "short_message": "", "recommendations": [], "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             }
         self.last_usage = {
             "model": _VISION_MODEL,
@@ -340,7 +395,7 @@ class AIService:
             "duration_ms": round((time.monotonic() - started) * 1000),
             **_usage_from_response(response),
         }
-        return parsed
+        return _normalize_result(parsed, "register")
 
     def generate_daily_summary(
         self, profile, daily_data: dict, current_time: datetime
@@ -383,6 +438,7 @@ class AIService:
     def _build_system_prompt(
         self, profile, daily_context: dict, current_time: datetime, user_mode: str = "food"
     ) -> str:
+        current_time = _to_user_time(current_time, profile)
         hour = current_time.hour
         calories_consumed = daily_context.get("calories_consumed", 0)
         calories_burned = daily_context.get("calories_burned", 0)
@@ -403,7 +459,9 @@ class AIService:
             "athletic_performance": "rendimiento deportivo",
         }
 
-        return self._system_tpl.substitute(
+        # Una instrucción por modo; las variables que una plantilla no usa se ignoran.
+        template = self._ask_tpl if user_mode == "ask" else self._register_tpl
+        return template.substitute(
             first_name=getattr(profile.user, "first_name", "") or "el usuario",
             goal_label=goal_labels.get(profile.goal, profile.goal),
             calorie_target=calorie_target,
@@ -415,8 +473,8 @@ class AIService:
             net_calories=f"{net_calories:.0f}",
             remaining_calories=f"{remaining_calories:.0f}",
             progress_pct=progress_pct,
-            meals_logged=daily_context.get("meals_logged", []),
-            exercises_logged=daily_context.get("exercises_logged", []),
+            meals_logged=_format_meals(daily_context.get("meals_logged")),
+            exercises_logged=_format_exercises(daily_context.get("exercises_logged")),
             protein_target=profile.protein_target_g or "No definida",
             carbs_target=profile.carbs_target_g or "No definido",
             fat_target=profile.fat_target_g or "No definida",
@@ -424,5 +482,4 @@ class AIService:
             carbs_consumed=f"{daily_context.get('carbs_g', 0):.0f}",
             fat_consumed=f"{daily_context.get('fat_g', 0):.0f}",
             weight_kg=profile.weight_kg,
-            user_mode=user_mode,
         )

@@ -393,3 +393,157 @@ class AIServiceUsageTests(TestCase):
         ai, result = self._process()
         self.assertEqual(ai.last_usage["status"], "invalid_json")
         self.assertEqual(result["message"], "esto no es json")
+
+
+# ── Paso 8.2: una instrucción por modo, menos razonamiento, campos rellenados por el servidor ──
+
+_PROFILE_CONTEXT = {
+    "calories_consumed": 650, "calories_burned": 0, "protein_g": 38, "carbs_g": 70, "fat_g": 22,
+    "meals_logged": [{"name": "Yogur griego", "meal_type": "breakfast", "calories": 320.0, "quantity_grams": 250.0}],
+    "exercises_logged": [],
+}
+
+
+class PromptPerModeTests(TestCase):
+    def setUp(self):
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        self.ai = AIService.__new__(AIService)  # sin cliente de Groq
+        self.profile = make_user().profile
+        self.now = timezone.now()
+
+    def _prompt(self, mode):
+        return self.ai._build_system_prompt(self.profile, _PROFILE_CONTEXT, self.now, mode)
+
+    def test_register_prompt_has_extraction_rules_only(self):
+        p = self._prompt("register")
+        self.assertIn("event_date", p)
+        self.assertIn("MET", p)
+        self.assertNotIn("SEGÚN LA HORA", p)
+
+    def test_ask_prompt_has_no_extraction_rules(self):
+        p = self._prompt("ask")
+        self.assertNotIn("event_date", p)
+        self.assertNotIn("extracted_foods", p)
+        self.assertIn("SEGÚN LA HORA", p)
+
+    def test_unused_fields_are_not_requested(self):
+        for mode in ("register", "ask"):
+            p = self._prompt(mode)
+            self.assertNotIn("daily_analysis", p)
+            self.assertNotIn("name_en", p)
+
+    def test_dynamic_context_goes_last_and_is_compact(self):
+        p = self._prompt("register")
+        self.assertGreater(p.index("CONTEXTO ACTUAL"), p.index("REGLAS PARA event_date"))
+        self.assertIn("Yogur griego 250g 320kcal (breakfast)", p)
+        self.assertNotIn("{'name'", p)
+
+    def test_ask_prompt_includes_targets_and_macros(self):
+        p = self._prompt("ask")
+        self.assertIn(f"Proteína {self.profile.protein_target_g} g", p)
+        self.assertIn("proteína 38 g", p)
+
+
+@patch("apps.ai.service.Groq")
+class ModelSettingsTests(TestCase):
+    def setUp(self):
+        self.profile = make_user().profile
+
+    def _process(self, mode):
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        ai = AIService()
+        return ai.process_user_message("almorcé salmón", self.profile, _PROFILE_CONTEXT, timezone.now(), mode)
+
+    def test_gpt_oss_uses_low_reasoning_and_mode_temperature(self, mock_groq):
+        create = mock_groq.return_value.chat.completions.create
+        create.return_value = _groq_response(json.dumps(_FOOD_AI_RESPONSE))
+        self._process("register")
+        kwargs = create.call_args.kwargs
+        self.assertEqual(kwargs["extra_body"], {"reasoning_effort": "low"})
+        self.assertEqual(kwargs["temperature"], 0.3)
+        self._process("ask")
+        self.assertEqual(create.call_args.kwargs["temperature"], 0.7)
+
+    def test_qwen_fallback_uses_none_reasoning(self, mock_groq):
+        create = mock_groq.return_value.chat.completions.create
+        create.side_effect = [_rate_limit_error(), _groq_response(json.dumps(_ASK_AI_RESPONSE))]
+        self._process("ask")
+        second = create.call_args_list[1].kwargs
+        self.assertEqual(second["model"], "qwen/qwen3.8-27b")
+        self.assertEqual(second["extra_body"], {"reasoning_effort": "none"})
+
+    def test_server_fills_daily_analysis(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps({"message": "Listo.", "message_type": "food_log",
+                        "extracted_foods": _FOOD_AI_RESPONSE["extracted_foods"], "extracted_exercises": []}))
+        result = self._process("register")
+        self.assertEqual(result["daily_analysis"], {"status": "on_track", "short_message": "",
+                                                    "recommendations": [], "next_meal_suggestion": ""})
+        self.assertEqual(len(result["extracted_foods"]), 1)
+
+    def test_ask_mode_minimal_answer_gets_full_shape(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps({"message": "Te faltan 52 g de proteína.", "message_type": "analysis"}))
+        result = self._process("ask")
+        self.assertEqual(result["extracted_foods"], [])
+        self.assertEqual(result["extracted_exercises"], [])
+        self.assertIn("daily_analysis", result)
+
+    def test_ask_mode_never_returns_foods(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps(_FOOD_AI_RESPONSE))
+        self.assertEqual(self._process("ask")["extracted_foods"], [])
+
+
+class AskModeEndToEndShapeTests(TestCase):
+    """Con la respuesta mínima del modo preguntar, la API devuelve el mismo formato de siempre."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    @patch("apps.ai.service.Groq")
+    def test_shape_unchanged(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps({"message": "Te faltan 52 g de proteína.", "message_type": "analysis"}))
+        data = self.client.post("/api/v1/chat/message/",
+                                {"message": "¿Cuánta proteína me falta?", "mode": "ask"}, format="json").json()
+        self.assertEqual(set(data), {"user_message", "assistant_message", "daily_update",
+                                     "foods_logged", "exercises_logged"})
+        ext = data["assistant_message"]["extracted_data"]
+        self.assertEqual(set(ext), {"extracted_foods", "extracted_exercises", "daily_analysis"})
+        self.assertEqual(ext["daily_analysis"]["status"], "on_track")
+
+
+class PromptUserTimeTests(TestCase):
+    """La instrucción muestra la hora y la fecha del usuario, no la UTC del servidor."""
+
+    def setUp(self):
+        from apps.ai.service import AIService
+        self.ai = AIService.__new__(AIService)
+        self.profile = make_user().profile  # timezone por defecto: America/Bogota
+
+    def _prompt_at_utc(self, *args):
+        from datetime import datetime, timezone as dt_tz
+        return self.ai._build_system_prompt(
+            self.profile, _PROFILE_CONTEXT, datetime(*args, tzinfo=dt_tz.utc), "register")
+
+    def test_utc_is_converted_to_bogota(self):
+        p = self._prompt_at_utc(2026, 12, 18, 18, 5)  # 13:05 en Bogotá
+        self.assertIn("2026-12-18 13:05 (hora de almuerzo)", p)
+
+    def test_date_does_not_jump_to_next_day_at_night(self):
+        p = self._prompt_at_utc(2026, 12, 19, 1, 30)  # 20:30 del 18 en Bogotá
+        self.assertIn("2026-12-18 20:30 (hora de cena)", p)
+
+    def test_profile_timezone_is_respected(self):
+        self.profile.timezone = "Europe/Madrid"
+        p = self._prompt_at_utc(2026, 12, 18, 12, 0)
+        self.assertIn("2026-12-18 13:00", p)
+
+    def test_invalid_timezone_falls_back_to_bogota(self):
+        self.profile.timezone = "No/Existe"
+        p = self._prompt_at_utc(2026, 12, 18, 18, 5)
+        self.assertIn("2026-12-18 13:05", p)
