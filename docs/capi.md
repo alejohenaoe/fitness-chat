@@ -8,7 +8,7 @@ Capi es un capibara en pixel art con una banda volt en la cabeza. Acompaña al u
 ## Reglas del dibujo
 
 - Cuadrícula nativa de 37 × 40 píxeles. Los PNG están a 8× (296 × 320) con fondo transparente.
-- Se escala **solo en múltiplos enteros y sin suavizado**. Excepción: el corredor (`runner/`, 272 × 268) es la hoja original, con bordes suavizados y fuera de esta cuadrícula; se muestra a su proporción. En la app, el tamaño se ajusta a los píxeles reales de cada pantalla (ver C.1 en `docs/phaseC-capi-analysis.md`).
+- Se escala **solo en múltiplos enteros y sin suavizado**. Excepción: el corredor (`runner/`, 272 × 268) es la hoja original, con bordes suavizados y fuera de esta cuadrícula; se muestra a su proporción. En la app, el tamaño se ajusta a los píxeles reales de cada pantalla: PNG hasta ~99 pt y SVG por encima (decidido en C.1, ver `docs/phaseC-capi-analysis.md`, sección 9). Si cambian los PNG, correr `node scripts/capi-pixels.mjs` en `mobile/`.
 - Cada estado es un ciclo de cuadros. Cada cuadro dura `duration_ms / número de cuadros` (ver `manifest.json`).
 - Paleta tomada del sprite original: café `#DAA473 / #C08254 / #A16842 / #7E4D2C`, contorno `#24140B`, banda `#E8FA7E / #C4E237`, cachetes `#F4AE96`.
 

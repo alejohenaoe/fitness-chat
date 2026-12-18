@@ -46,7 +46,7 @@ En la maqueta, «gordito» y «durmiendo» solo salen con los botones de demo de
 Durmiendo queda debajo de las actividades, así que nunca duerme mientras se usa la app.
 
 ### H4. El corredor no es pixel art limpio
-Los 51 cuadros de frente son de 296 × 320 (cuadrícula de 37 × 40 a 8×). Los 6 de `runner/` son de **272 × 268**. No siguen esa cuadrícula y tienen los bordes suavizados (es la hoja original de Alejo). Por eso no pueden verse «nítidos sin suavizado» como los demás. Se muestran a su propia proporción, y la regla de nitidez de la lista de paridad no aplica al corredor. No bloquea; queda anotado.
+Los 46 cuadros de frente son de 296 × 320 (cuadrícula de 37 × 40 a 8×). Los 6 de `runner/` son de **272 × 268**. No siguen esa cuadrícula y tienen los bordes suavizados (es la hoja original de Alejo). Por eso no pueden verse «nítidos sin suavizado» como los demás. Se muestran a su propia proporción, y la regla de nitidez de la lista de paridad no aplica al corredor. No bloquea; queda anotado.
 
 ### H5. La maqueta dibuja a Capi con cuadritos (SVG), no con PNG
 Las maquetas dibujan cada cuadro como un SVG de 37 × 40 rectángulos con `crispEdges`, a tamaños no enteros (esquina 46,2 px, pensando 25,4 px, centro 92,5 px, comer 120,2 px, celebración 138,8 px). En React Native, `<Image>` no tiene una opción para escalar sin suavizado. Hay dos caminos, y C.1 los compara en los dos teléfonos (decisión D2):
@@ -148,7 +148,7 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 | # | Pregunta | Recomendación |
 |---|---|---|
 | D1 | Orden de prioridad | El de H3 (lo que pasa ahora antes que el ánimo). |
-| D2 | Cómo dibujarlo | Probar A (PNG) y B (SVG) en C.1; quedarse con A si se ve nítido. |
+| D2 | Cómo dibujarlo | Probar A (PNG) y B (SVG) en C.1; quedarse con A si se ve nítido. **Resultado de C.1: los dos (opción C), ver sección 9.** |
 | D3 | Gordito | Contar hacia atrás desde **ayer**: 3 días seguidos con registros y `net_calories > calorie_target`. Los días sin registros cortan la cuenta. Se consulta al abrir la app y al cambiar de día. |
 | D4 | Durmiendo | 3 minutos sin tocar la pantalla con la app abierta, o de 22:00 a 6:00 tras 30 s sin tocar. Al tocarlo, saluda. |
 | D5 | Registro de otro día («ayer») | Capi feliz 2,6 s, sin celebración ni kcal. |
@@ -159,3 +159,11 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 | D10 | Interruptor para apagar a Capi en Perfil | Fuera de esta fase; decidir tras usarlo unos días. |
 | D11 | Saludo al abrir la app con la sesión guardada | Sí, el mismo saludo de 2,6 s en la esquina (como al iniciar sesión). |
 | D12 | Rama | `feat/phaseC-capi` desde `main`. Primer commit: este análisis, los dibujos y los cambios del plan. Un PR al final o uno por paso, como prefieras. |
+
+## 9. Resultado de C.1 (2026-12-18)
+
+- **Prueba en el teléfono** (pantalla temporal, ya borrada): en el iPhone el PNG se vio más nítido que el SVG; en Android los dos se vieron bien. En fondo oscuro Capi se distingue bien, así que no hace falta nada detrás.
+- **Límite del PNG:** solo se reduce sin mezclar colores a k = 1, 2, 4 u 8. Como mucho llega a su tamaño original (296 px reales, unos 99 pt en un iPhone de 3×). Comiendo (120 pt) y celebración (139 pt) no llegan.
+- **Decisión (opción C):** `<Capi>` elige solo según el tamaño. Usa **PNG** hasta un k ideal de 9 (esquina, «pensando» en el chat y centro) y **SVG** por encima (comiendo y celebración), al tamaño de la maqueta. El SVG dibuja un trazo por color con los datos de `src/components/capi/pixels.ts`, que se generan con `node scripts/capi-pixels.mjs` (al generarlos se comprobó que los 46 cuadros son 8× exactos, con 23 colores).
+- **En un iPhone de 3×:** pensando 24,7 pt (PNG), esquina 49,3 (PNG), centro 98,7 (PNG), comiendo 123,3 (SVG), celebración 135,7 (SVG).
+- **Si se cambian los dibujos:** volver a correr el script para que el SVG no quede desactualizado.
