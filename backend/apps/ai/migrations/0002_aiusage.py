@@ -5,6 +5,18 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def _enable_rls(apps, schema_editor):
+    # En Supabase todas las tablas tienen RLS activado: así la API pública de Supabase no puede leerlas.
+    # Django se conecta como dueño de la tabla, así que no le afecta. SQLite (pruebas) no lo soporta.
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("ALTER TABLE ai_aiusage ENABLE ROW LEVEL SECURITY;")
+
+
+def _disable_rls(apps, schema_editor):
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("ALTER TABLE ai_aiusage DISABLE ROW LEVEL SECURITY;")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -35,4 +47,5 @@ class Migration(migrations.Migration):
                 'indexes': [models.Index(fields=['user', 'created_at'], name='ai_aiusage_user_id_603473_idx')],
             },
         ),
+        migrations.RunPython(_enable_rls, _disable_rls),
     ]
