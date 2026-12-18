@@ -59,7 +59,7 @@ class ChatMessageRegisterTests(TestCase):
     @patch("apps.chat.views.AIService")
     def test_register_mode_creates_meal_log(self, mock_ai):
         mock_ai.return_value.process_user_message.return_value = _FOOD_AI_RESPONSE
-        resp = self.client.post("/api/chat/message/", {
+        resp = self.client.post("/api/v1/chat/message/", {
             "message": "Desayuné un bowl de avena con frutas", "mode": "register",
         }, format="json")
         self.assertEqual(resp.status_code, 200)
@@ -81,7 +81,7 @@ class ChatMessageRegisterTests(TestCase):
     @patch("apps.chat.views.AIService")
     def test_register_mode_creates_exercise_log(self, mock_ai):
         mock_ai.return_value.process_user_message.return_value = _EXERCISE_AI_RESPONSE
-        resp = self.client.post("/api/chat/message/", {
+        resp = self.client.post("/api/v1/chat/message/", {
             "message": "Corrí 30 minutos en el parque", "mode": "register",
         }, format="json")
         self.assertEqual(resp.status_code, 200)
@@ -93,7 +93,7 @@ class ChatMessageRegisterTests(TestCase):
     @patch("apps.chat.views.AIService")
     def test_ask_mode_does_not_create_logs(self, mock_ai):
         mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
-        resp = self.client.post("/api/chat/message/", {
+        resp = self.client.post("/api/v1/chat/message/", {
             "message": "¿Cuánta proteína necesito?", "mode": "ask",
         }, format="json")
         self.assertEqual(resp.status_code, 200)
@@ -104,7 +104,7 @@ class ChatMessageRegisterTests(TestCase):
     @patch("apps.chat.views.AIService")
     def test_response_shape_has_required_fields(self, mock_ai):
         mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
-        resp = self.client.post("/api/chat/message/", {
+        resp = self.client.post("/api/v1/chat/message/", {
             "message": "¿Qué es el índice glucémico?", "mode": "ask",
         }, format="json")
         data = resp.json()
@@ -117,21 +117,21 @@ class ChatMessageRegisterTests(TestCase):
                           f"Falta '{field}' en daily_update")
 
     def test_missing_message_returns_400(self):
-        resp = self.client.post("/api/chat/message/", {"mode": "register"}, format="json")
+        resp = self.client.post("/api/v1/chat/message/", {"mode": "register"}, format="json")
         self.assertEqual(resp.status_code, 400)
 
     def test_missing_mode_returns_400(self):
-        resp = self.client.post("/api/chat/message/",
+        resp = self.client.post("/api/v1/chat/message/",
                                 {"message": "hola"}, format="json")
         self.assertEqual(resp.status_code, 400)
 
     def test_invalid_mode_returns_400(self):
-        resp = self.client.post("/api/chat/message/",
+        resp = self.client.post("/api/v1/chat/message/",
                                 {"message": "hola", "mode": "invalid"}, format="json")
         self.assertEqual(resp.status_code, 400)
 
     def test_requires_auth(self):
-        resp = APIClient().post("/api/chat/message/",
+        resp = APIClient().post("/api/v1/chat/message/",
                                 {"message": "hola", "mode": "register"}, format="json")
         self.assertEqual(resp.status_code, 401)
 
@@ -142,14 +142,14 @@ class ChatTranscribeTests(TestCase):
         self.client, _, _ = authed_client(self.user)
 
     def test_no_audio_returns_400(self):
-        resp = self.client.post("/api/chat/transcribe/")
+        resp = self.client.post("/api/v1/chat/transcribe/")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.json())
 
     def test_unsupported_format_returns_415(self):
         # R6: Whisper no soporta .3gp; la app mobile usará .m4a (audio/mp4), que sí está aceptado.
         audio = SimpleUploadedFile("nota.3gp", b"fake", content_type="audio/3gpp")
-        resp = self.client.post("/api/chat/transcribe/", {"audio": audio}, format="multipart")
+        resp = self.client.post("/api/v1/chat/transcribe/", {"audio": audio}, format="multipart")
         self.assertEqual(resp.status_code, 415)
         self.assertEqual(resp.json()["error"], "Formato de audio no soportado")
 
@@ -159,7 +159,7 @@ class ChatTranscribeTests(TestCase):
             "Desayuné un bowl de avena con frutas"
         )
         audio = SimpleUploadedFile("nota.m4a", b"fake audio bytes", content_type="audio/mp4")
-        resp = self.client.post("/api/chat/transcribe/", {"audio": audio}, format="multipart")
+        resp = self.client.post("/api/v1/chat/transcribe/", {"audio": audio}, format="multipart")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["text"], "Desayuné un bowl de avena con frutas")
 
@@ -167,12 +167,12 @@ class ChatTranscribeTests(TestCase):
     def test_silence_returns_422(self, mock_ai_class):
         mock_ai_class.return_value.transcribe_audio.return_value = ""
         audio = SimpleUploadedFile("silence.m4a", b"silence bytes", content_type="audio/mp4")
-        resp = self.client.post("/api/chat/transcribe/", {"audio": audio}, format="multipart")
+        resp = self.client.post("/api/v1/chat/transcribe/", {"audio": audio}, format="multipart")
         self.assertEqual(resp.status_code, 422)
         self.assertIn("error", resp.json())
 
     def test_requires_auth(self):
-        self.assertEqual(APIClient().post("/api/chat/transcribe/").status_code, 401)
+        self.assertEqual(APIClient().post("/api/v1/chat/transcribe/").status_code, 401)
 
 
 class ChatScanTests(TestCase):
@@ -181,7 +181,7 @@ class ChatScanTests(TestCase):
         self.client, _, _ = authed_client(self.user)
 
     def test_no_image_returns_400(self):
-        resp = self.client.post("/api/chat/scan/")
+        resp = self.client.post("/api/v1/chat/scan/")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.json())
 
@@ -203,7 +203,7 @@ class ChatScanTests(TestCase):
         }
         mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
 
-        resp = self.client.post("/api/chat/scan/",
+        resp = self.client.post("/api/v1/chat/scan/",
                                 {"image": _make_jpeg_file()}, format="multipart")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -215,4 +215,4 @@ class ChatScanTests(TestCase):
         self.assertEqual(meal.name, "Avena instantánea")
 
     def test_requires_auth(self):
-        self.assertEqual(APIClient().post("/api/chat/scan/").status_code, 401)
+        self.assertEqual(APIClient().post("/api/v1/chat/scan/").status_code, 401)

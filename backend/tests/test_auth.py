@@ -6,7 +6,7 @@ from .helpers import authed_client, make_user
 
 class RegisterTests(TestCase):
     def test_creates_user_and_returns_tokens(self):
-        resp = APIClient().post("/api/auth/register/", {
+        resp = APIClient().post("/api/v1/auth/register/", {
             "name": "Ana Gómez", "email": "ana@example.com", "password": "securepass123",
             "age": 28, "gender": "female", "weight_kg": 60, "height_cm": 165,
             "goal": "weight_loss", "activity_level": "moderate",
@@ -23,13 +23,13 @@ class RegisterTests(TestCase):
 
     def test_duplicate_email_returns_400(self):
         make_user(email="dup@example.com")
-        resp = APIClient().post("/api/auth/register/", {
+        resp = APIClient().post("/api/v1/auth/register/", {
             "name": "Otro", "email": "dup@example.com", "password": "pass123",
         }, format="json")
         self.assertEqual(resp.status_code, 400)
 
     def test_missing_name_returns_400(self):
-        resp = APIClient().post("/api/auth/register/",
+        resp = APIClient().post("/api/v1/auth/register/",
                                 {"email": "x@example.com", "password": "pass"},
                                 format="json")
         self.assertEqual(resp.status_code, 400)
@@ -40,7 +40,7 @@ class LoginTests(TestCase):
         self.user = make_user(email="user@example.com", password="pass123")
 
     def test_valid_credentials_returns_tokens(self):
-        resp = APIClient().post("/api/auth/login/",
+        resp = APIClient().post("/api/v1/auth/login/",
                                 {"email": "user@example.com", "password": "pass123"},
                                 format="json")
         self.assertEqual(resp.status_code, 200)
@@ -51,14 +51,14 @@ class LoginTests(TestCase):
         self.assertIn("profile", data["user"])
 
     def test_wrong_password_returns_401(self):
-        resp = APIClient().post("/api/auth/login/",
+        resp = APIClient().post("/api/v1/auth/login/",
                                 {"email": "user@example.com", "password": "wrong"},
                                 format="json")
         self.assertEqual(resp.status_code, 401)
         self.assertIn("error", resp.json())
 
     def test_unknown_email_returns_401(self):
-        resp = APIClient().post("/api/auth/login/",
+        resp = APIClient().post("/api/v1/auth/login/",
                                 {"email": "nobody@example.com", "password": "pass"},
                                 format="json")
         self.assertEqual(resp.status_code, 401)
@@ -70,7 +70,7 @@ class TokenRefreshTests(TestCase):
         _, self.refresh, _ = authed_client(self.user)
 
     def test_returns_new_tokens(self):
-        resp = APIClient().post("/api/auth/token/refresh/",
+        resp = APIClient().post("/api/v1/auth/token/refresh/",
                                 {"refresh": self.refresh}, format="json")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
@@ -80,15 +80,15 @@ class TokenRefreshTests(TestCase):
         self.assertNotEqual(data["refresh"], self.refresh)
 
     def test_invalid_token_returns_401(self):
-        resp = APIClient().post("/api/auth/token/refresh/",
+        resp = APIClient().post("/api/v1/auth/token/refresh/",
                                 {"refresh": "not-a-token"}, format="json")
         self.assertEqual(resp.status_code, 401)
 
     def test_used_token_cannot_be_reused(self):
         # Después de rotar, el refresh viejo queda en blacklist
-        APIClient().post("/api/auth/token/refresh/",
+        APIClient().post("/api/v1/auth/token/refresh/",
                          {"refresh": self.refresh}, format="json")
-        resp = APIClient().post("/api/auth/token/refresh/",
+        resp = APIClient().post("/api/v1/auth/token/refresh/",
                                 {"refresh": self.refresh}, format="json")
         self.assertEqual(resp.status_code, 401)
 
@@ -97,7 +97,7 @@ class MeTests(TestCase):
     def test_returns_user_with_profile(self):
         user = make_user()
         client, _, _ = authed_client(user)
-        resp = client.get("/api/auth/me/")
+        resp = client.get("/api/v1/auth/me/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["email"], user.email)
@@ -106,11 +106,11 @@ class MeTests(TestCase):
         self.assertIn("protein_target_g", data["profile"])
 
     def test_without_auth_returns_401(self):
-        self.assertEqual(APIClient().get("/api/auth/me/").status_code, 401)
+        self.assertEqual(APIClient().get("/api/v1/auth/me/").status_code, 401)
 
 
 class ApiV1SmokeTests(TestCase):
-    """Verifica que /api/v1/ enruta a los mismos views que /api/."""
+    """Verifica que /api/v1/ enruta a los mismos views que /api/v1/."""
 
     def test_v1_login_works(self):
         make_user(email="v1@example.com", password="pass123")

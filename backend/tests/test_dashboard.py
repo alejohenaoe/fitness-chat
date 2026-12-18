@@ -31,7 +31,7 @@ class DashboardTodayTests(TestCase):
         self.client, _, _ = authed_client(self.user)
 
     def test_empty_day_returns_zeros(self):
-        resp = self.client.get("/api/dashboard/today/")
+        resp = self.client.get("/api/v1/dashboard/today/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["calories_consumed"], 0)
@@ -48,7 +48,7 @@ class DashboardTodayTests(TestCase):
         _make_meal(self.user, session, calories=500)
         _make_exercise(self.user, session, burned=250)
 
-        resp = self.client.get("/api/dashboard/today/")
+        resp = self.client.get("/api/v1/dashboard/today/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(data["calories_consumed"], 500)
@@ -68,14 +68,14 @@ class DashboardTodayTests(TestCase):
             user=self.user, date=timezone.now().date()
         )
         _make_meal(self.user, session, protein=40, carbs=80, fat=20)
-        resp = self.client.get("/api/dashboard/today/")
+        resp = self.client.get("/api/v1/dashboard/today/")
         data = resp.json()
         self.assertEqual(data["protein_g"], 40)
         self.assertEqual(data["carbs_g"], 80)
         self.assertEqual(data["fat_g"], 20)
 
     def test_requires_auth(self):
-        self.assertEqual(APIClient().get("/api/dashboard/today/").status_code, 401)
+        self.assertEqual(APIClient().get("/api/v1/dashboard/today/").status_code, 401)
 
 
 class DashboardHistoryTests(TestCase):
@@ -84,7 +84,7 @@ class DashboardHistoryTests(TestCase):
         self.client, _, _ = authed_client(self.user)
 
     def test_default_30_days(self):
-        resp = self.client.get("/api/dashboard/history/")
+        resp = self.client.get("/api/v1/dashboard/history/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertEqual(len(data["days"]), 30)
@@ -99,7 +99,7 @@ class DashboardHistoryTests(TestCase):
             self.assertIn(field, day, f"Falta '{field}' en cada día del historial")
 
     def test_custom_range_returns_correct_days(self):
-        resp = self.client.get("/api/dashboard/history/",
+        resp = self.client.get("/api/v1/dashboard/history/",
                                {"start_date": "2026-12-01", "end_date": "2026-12-07"})
         self.assertEqual(resp.status_code, 200)
         days = resp.json()["days"]
@@ -108,28 +108,28 @@ class DashboardHistoryTests(TestCase):
         self.assertEqual(days[-1]["date"], "2026-12-07")
 
     def test_days_param(self):
-        resp = self.client.get("/api/dashboard/history/", {"days": "7"})
+        resp = self.client.get("/api/v1/dashboard/history/", {"days": "7"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(len(resp.json()["days"]), 7)
 
     def test_invalid_date_returns_400(self):
         # El endpoint solo valida fechas cuando llegan los dos parámetros juntos
-        resp = self.client.get("/api/dashboard/history/",
+        resp = self.client.get("/api/v1/dashboard/history/",
                                {"start_date": "not-a-date", "end_date": "2026-12-07"})
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.json())
 
     def test_start_after_end_returns_400(self):
-        resp = self.client.get("/api/dashboard/history/",
+        resp = self.client.get("/api/v1/dashboard/history/",
                                {"start_date": "2026-12-10", "end_date": "2026-12-01"})
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.json())
 
     def test_period_summary_shape(self):
-        resp = self.client.get("/api/dashboard/history/")
+        resp = self.client.get("/api/v1/dashboard/history/")
         summary = resp.json()["period_summary"]
         for field in ("avg_calories", "registered_days", "total_days", "streak_days"):
             self.assertIn(field, summary)
 
     def test_requires_auth(self):
-        self.assertEqual(APIClient().get("/api/dashboard/history/").status_code, 401)
+        self.assertEqual(APIClient().get("/api/v1/dashboard/history/").status_code, 401)
