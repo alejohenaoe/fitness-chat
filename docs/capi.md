@@ -14,21 +14,35 @@ Capi es un capibara en pixel art con una banda volt en la cabeza. Acompaña al u
 
 ## Estados y cuándo salen
 
+«Barra» es el hueco de Capi en el centro de la barra de pestañas, entre Progreso y Diario (decidido el 2026-12-18 en C.2: se veía poco en la esquina de arriba). Al tocarlo, la burbuja sale centrada encima de la barra durante 3,2 s.
+
 Si se cumplen varios a la vez, gana el de más arriba: primero lo que está pasando ahora y después el ánimo del día (orden aprobado el 2026-12-18 en `docs/phaseC-capi-analysis.md`, D1; el de la maqueta venía de sus botones de demo).
 
 | # | Estado | Cuándo | Dónde | Burbuja al tocarlo |
 |---|---|---|---|---|
-| 1 | Feliz | 2,6 s después de registrar algo; salta | Esquina | «¡Anotado! Así vamos bien.» |
-| 2 | Escuchando | Mientras se graba una nota de voz | Esquina | «Te escucho…» |
-| 3 | Escaneando | Mientras se lee una etiqueta | Esquina | «Leyendo la etiqueta…» |
-| 4 | Pensando | Mientras la IA responde o transcribe | Esquina y burbuja «Capi está pensando…» | «Déjame revisar eso…» / «Pasando tu voz a texto…» |
-| 5 | Preocupado | Sin conexión o cuando algo falla | Esquina | «No hay conexión. Te espero para seguir.» |
-| 6 | Saludando | Al iniciar sesión o abrir la app con la sesión guardada (2,6 s en la esquina) y en grande en la pantalla de entrada | Esquina / Entrar | «¡Hola! Qué bueno verte.» |
-| 7 | Caminando | Al cambiar de pestaña y en pantallas de carga | Esquina / centro | «Vamos para allá.» |
-| 8 | Durmiendo | 3 min sin tocar la pantalla, o de 22:00 a 6:00 tras 30 s sin tocar | Esquina | «Zzz… Tócame para despertarme.» (al tocarlo se despierta y saluda) |
-| 9 | Gordito | 3 días seguidos pasado de la meta, contando desde ayer (los días sin registros cortan la cuenta) | Esquina | «Llevamos varios días pasados… ¿salimos a caminar?» |
-| 10 | Lleno | Hoy ya pasó la meta | Esquina | «Uff… estoy lleno. Por hoy, no más comida, ¿sí?» |
-| 11 | Quieto | Todo lo demás | Esquina / estado vacío | Mensaje según el día (kcal que quedan, invitación a registrar) |
+| 1 | Feliz | 2,6 s después de registrar algo; salta | Barra | «¡Anotado! Así vamos bien.» |
+| 2 | Escuchando | Mientras se graba una nota de voz | Barra | «Te escucho…» |
+| 3 | Escaneando | Mientras se lee una etiqueta | Barra | «Leyendo la etiqueta…» |
+| 4 | Pensando | Mientras la IA responde o transcribe | Barra y burbuja «Capi está pensando…» | «Déjame revisar eso…» / «Pasando tu voz a texto…» |
+| 5 | Preocupado | Sin conexión o cuando algo falla | Barra | «No hay conexión. Te espero para seguir.» |
+| 6 | Saludando | Al iniciar sesión o abrir la app con la sesión guardada (2,6 s en la barra) y en grande en la pantalla de entrada | Barra / Entrar | «¡Hola! Qué bueno verte.» |
+| 7 | Caminando | Al cambiar de pestaña y en pantallas de carga | Barra / centro | «Vamos para allá.» |
+| 8 | Durmiendo | 3 min sin tocar la pantalla, o de 22:00 a 6:00 tras 30 s sin tocar | Barra | «Zzz… Tócame para despertarme.» (al tocarlo se despierta y saluda) |
+| 9 | Gordito | 3 días seguidos pasado de la meta, contando desde ayer (los días sin registros cortan la cuenta) | Barra | «Llevamos varios días pasados… ¿salimos a caminar?» |
+| 10 | Lleno | Hoy ya pasó la meta | Barra | «Uff… estoy lleno. Por hoy, no más comida, ¿sí?» |
+| 11 | Quieto | Todo lo demás | Barra / estado vacío | Mensaje según el día (kcal que quedan, invitación a registrar) |
+
+## Capi gordito (cambio del 2026-12-18)
+
+- Gordito **no es un estado**: es la forma del cuerpo. Si el usuario lleva varios días seguidos pasado de la meta, se elige el estado por la tabla de arriba, como siempre, y se usa su versión de `gordito/<estado>/`.
+- Cómo se ve: cuerpo y cabeza más anchos, párpados caídos, todo 1,6 veces más lento. Suda al caminar, al saludar, en feliz y con el trofeo. En feliz sube los brazos solo a media altura y apenas salta (3 de 40 px). Con el trofeo no salta. Come **pizza** en vez de manzana. Al correr usa los mismos cuadros de `runner/`, más despacio.
+- Burbuja de quieto cuando está gordito: «Llevamos varios días pasados… ¿salimos a caminar?».
+
+## Escuchando (cambio del 2026-12-18)
+
+- Tres ondas tipo wifi que salen de la oreja izquierda, una por una, y dos notas musicales azules.
+- El cuadro es más ancho (50 × 40 en vez de 37 × 40): las ondas quedan a la izquierda. Hay que correr la imagen `offsetX` (104 px a 8×) a la izquierda para que Capi quede en el mismo lugar.
+- Los archivos nuevos están en `escucha-ondas/` y `gordito/<estado>/`, descritos en `manifest-v2.json`. El `manifest.json` original (versión 1) sigue igual para no romper `scripts/capi-pixels.mjs`, que hoy exige cuadros de 37 × 40. Para pasar a la versión 2, ese script tiene que aceptar cuadros más anchos y leer la sección `gordito`.
 
 ## Momentos especiales
 
@@ -36,7 +50,7 @@ Si se cumplen varios a la vez, gana el de más arriba: primero lo que está pasa
 - **Ejercicio registrado:** Capi **corre de perfil** cruzando la pantalla (1,8 s). Luego viene la celebración.
 - **Celebración grande** (primer registro del día, ejercicio, o quedar a 150 kcal o menos de la meta): fondo oscuro, confeti, Capi feliz saltando y el texto. Si fue la meta, Capi sale con el **trofeo** y el texto es «¡Meta del día cumplida!». Dura 3,8 s (2,6 s si fue ejercicio) o hasta que se toca.
 - **Celebración pequeña** (cualquier otro registro): una píldora abajo con «+500 kcal» y lo que queda. Dura 2,8 s.
-- **Sin datos:** Capi grande y quieto en el centro con la invitación. En el primer registro vuela a la esquina (0,95 s).
+- **Sin datos:** Capi grande y quieto en el centro con la invitación. En el primer registro baja a su hueco en la barra (0,95 s).
 - **Pasarse de la meta** con un registro no lanza celebración: Capi come (1,8 s) y queda «lleno».
 - **Trofeo:** solo al entrar en la franja de 150 kcal o menos, una vez al día.
 - **Comida y ejercicio en el mismo mensaje:** gana el ejercicio (corre) y hay una sola celebración grande.

@@ -167,3 +167,14 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **Decisión (opción C):** `<Capi>` elige solo según el tamaño. Usa **PNG** hasta un k ideal de 9 (esquina, «pensando» en el chat y centro) y **SVG** por encima (comiendo y celebración), al tamaño de la maqueta. El SVG dibuja un trazo por color con los datos de `src/components/capi/pixels.ts`, que se generan con `node scripts/capi-pixels.mjs` (al generarlos se comprobó que los 46 cuadros son 8× exactos, con 23 colores).
 - **En un iPhone de 3×:** pensando 24,7 pt (PNG), esquina 49,3 (PNG), centro 98,7 (PNG), comiendo 123,3 (SVG), celebración 135,7 (SVG).
 - **Si se cambian los dibujos:** volver a correr el script para que el SVG no quede desactualizado.
+
+## 10. C.2 (2026-12-18): Capi en la barra de pestañas
+
+- **Cambio de lugar:** en el teléfono, la esquina de arriba a la derecha se veía poco. Capi pasa al **centro de la barra de pestañas**, en un hueco propio entre Progreso y Diario. Arriba todo queda como antes: H6 ya no aplica, y `DayScore` y la barra de «Sin conexión» conservan todo su ancho.
+- **Barra:** la fila sube de 48 a 54 pt (`src/constants/layout.ts`) para que Capi quepa sin asomar. La píldora de la pestaña activa pasa de 14 a 10 pt de relleno por lado. Los avisos de abajo en Android suben 6 pt (`Toaster.tsx`).
+- **Burbuja:** centrada encima de la barra (`CapiBubble`), con el texto en `useCapi`. Se cierra al cambiar de pestaña, al abrir el teclado (en Android la barra se esconde) y cuando hay un aviso.
+- **Saludo (D11):** va en `app/(tabs)/_layout.tsx`, no en la barra, porque la barra se desmonta con el teclado en Android y saludaría otra vez.
+- **Con el teclado abierto Capi no se ve.** Lo cubre C.4 con «Capi está pensando…» en el chat.
+- **Regla de dibujo ajustada:** PNG si queda a un 10 % o menos del tamaño pedido; si no, SVG. Así los tamaños que en Android caen entre dos k del PNG no saltan. En el iPhone (3×): barra 49,3 pt (PNG), pensando 24,7 (PNG), centro 98,7 (PNG), comiendo 123,3 (SVG), celebración 135,7 (SVG).
+- **C.3:** el vuelo desde el estado vacío baja a la barra en vez de subir a la esquina.
+- **Vibración (D9):** se adelantó a C.2. Vibra y Capi se alegra solo con `foods_logged` / `exercises_logged`.

@@ -12,6 +12,7 @@ import { useColors } from '../../context/ThemeContext';
 import { useAndroidBack } from '../../hooks/useAndroidBack';
 import { ON_VOLT } from '../../theme/colors';
 import { PLACEHOLDERS } from './constants';
+import { useCapi } from '../../stores/useCapi';
 
 const MODES: { key: InputMode; label: string }[] = [
   { key: 'register', label: 'Registrar' },
@@ -86,6 +87,7 @@ export function ChatInput({
 
   const transcribe = async (uri: string) => {
     setTranscribing(true);
+    useCapi.getState().setTranscribing(true);
     try {
       const form = new FormData();
       form.append('audio', { uri, type: 'audio/x-m4a', name: 'nota.m4a' } as unknown as Blob);
@@ -98,12 +100,27 @@ export function ChatInput({
     } catch (e) {
       const status = (e as AxiosError)?.response?.status;
       voice.setError(status === 422 ? 'empty' : status === 429 ? 'limit' : 'failed');
+      // "No se escuchó nada" no es un fallo; el límite y los errores sí preocupan a Capi.
+      if (status !== 422) useCapi.getState().reportError();
     } finally {
       setTranscribing(false);
+      useCapi.getState().setTranscribing(false);
     }
   };
 
   const voice = useVoiceRecorder(transcribe);
+
+  // Capi escucha mientras se graba.
+  useEffect(() => {
+    useCapi.getState().setRecording(voice.recording);
+  }, [voice.recording]);
+  useEffect(
+    () => () => {
+      useCapi.getState().setRecording(false);
+      useCapi.getState().setTranscribing(false);
+    },
+    [],
+  );
 
   // Android: atrás mientras se graba cancela la nota de voz (como la ✕).
   useAndroidBack(() => {
@@ -348,6 +365,8 @@ export function ChatInput({
             value={value}
             onChangeText={(t) => {
               setValue(t);
+              // Escribir también cuenta para que Capi no se duerma.
+              useCapi.getState().touch();
               if (voice.error) voice.setError(null);
             }}
             placeholder={PLACEHOLDERS[mode]}

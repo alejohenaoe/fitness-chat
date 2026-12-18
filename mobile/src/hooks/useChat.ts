@@ -4,6 +4,7 @@ import api from '../services/api';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { showToast } from '../stores/useToast';
+import { useCapi } from '../stores/useCapi';
 
 export interface ScanPhoto {
   uri: string;
@@ -31,11 +32,16 @@ export const useChat = () => {
   const applyResponse = (idx: number, data: any) => {
     if (data.user_message) updateMessage(idx, data.user_message);
     addMessage(data.assistant_message);
-    // Vibración de éxito cuando la respuesta registró comida o ejercicio.
-    const ext = data.assistant_message?.extracted_data;
-    if ((ext?.extracted_foods?.length ?? 0) + (ext?.extracted_exercises?.length ?? 0) > 0) {
+    // Registros nuevos: foods_logged / exercises_logged. extracted_data también trae las tarjetas
+    // de lo corregido (Fase 8.4), y eso no es un registro nuevo (D9 del análisis de la Fase C).
+    const created = (data.foods_logged?.length ?? 0) + (data.exercises_logged?.length ?? 0);
+    if (created > 0) {
+      // Vibración de éxito y Capi feliz cuando se registró comida o ejercicio.
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      useCapi.getState().play('feliz');
     }
+    // La IA falló o llegó al límite de Groq: el servidor responde, pero marca el mensaje.
+    if (data.assistant_message?.extracted_data?.ai_error) useCapi.getState().reportError();
     const d = data.daily_update;
     updateDailyProgress({
       caloriesConsumed: d.calories_consumed,
@@ -61,6 +67,7 @@ export const useChat = () => {
       applyResponse(idx, data);
     } catch (error) {
       console.error('sendMessage failed', error);
+      useCapi.getState().reportError();
       showToast('No se pudo enviar el mensaje. Revisa tu conexión e intenta de nuevo.');
     } finally {
       setAiTyping(false);
@@ -78,6 +85,7 @@ export const useChat = () => {
       extracted_data: { image_data: photo.uri },
     });
     setAiTyping(true);
+    useCapi.getState().setScanning(true);
     try {
       const uri = await compressImage(photo);
       const form = new FormData();
@@ -89,11 +97,13 @@ export const useChat = () => {
       applyResponse(idx, data);
     } catch (error) {
       console.error('sendScan failed', error);
+      useCapi.getState().reportError();
       updateMessage(idx, {
         content: 'No se pudo escanear la etiqueta. Intenta tomar una foto más clara.',
       });
     } finally {
       setAiTyping(false);
+      useCapi.getState().setScanning(false);
     }
   };
 

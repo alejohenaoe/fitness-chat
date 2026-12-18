@@ -4,6 +4,11 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useColors } from '../context/ThemeContext';
 import { ON_VOLT } from '../theme/colors';
+import { TAB_BAR_ROW } from '../constants/layout';
+import { CapiTabSlot } from './capi/CapiCompanion';
+
+/** Capi va en el centro: después de las dos primeras pestañas (Hoy y Progreso). */
+const CAPI_AFTER = 2;
 
 /** Íconos de las maquetas (trazo de 2 px, 22 × 22). */
 function TabIcon({ name, color }: { name: string; color: string }) {
@@ -33,7 +38,10 @@ function TabIcon({ name, color }: { name: string; color: string }) {
   );
 }
 
-/** Barra de pestañas de las maquetas: la pestaña activa lleva una píldora volt detrás del ícono. */
+/**
+ * Barra de pestañas de las maquetas: la pestaña activa lleva una píldora volt detrás del ícono.
+ * Fase C: Capi ocupa un hueco en el centro, entre Progreso y Diario.
+ */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const colors = useColors();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -68,7 +76,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           if (!focused && !event.defaultPrevented) navigateToTab(route.key);
         };
 
-        return (
+        const tab = (
           <Pressable
             key={route.key}
             onPress={onPress}
@@ -76,14 +84,16 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
             accessibilityLabel={label}
-            className="min-h-[48px] flex-1 items-center gap-[3px] py-1"
+            className="flex-1 items-center justify-center gap-[3px] py-1"
+            style={{ minHeight: TAB_BAR_ROW }}
           >
-            <View className={`rounded-full px-3.5 py-0.5 ${focused ? 'bg-volt' : ''}`}>
+            <View className={`rounded-full px-2.5 py-0.5 ${focused ? 'bg-volt' : ''}`}>
               <TabIcon name={route.name} color={focused ? ON_VOLT : colors.muted} />
             </View>
-            <Text className={`font-sans-semibold text-[11.5px] ${focused ? 'text-ink' : 'text-muted'}`}>{label}</Text>
+            <Text numberOfLines={1} className={`font-sans-semibold text-[11.5px] ${focused ? 'text-ink' : 'text-muted'}`}>{label}</Text>
           </Pressable>
         );
+        return index === CAPI_AFTER - 1 ? [tab, <CapiTabSlot key="capi" />] : tab;
       })}
     </View>
   );
