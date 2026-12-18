@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from .models import ChatSession, ChatMessage
 from .serializers import ChatSessionSerializer, ChatMessageSerializer
 from .date_utils import resolve_event_date
+from .corrections import apply_changes
 from groq import RateLimitError
 from apps.ai.service import AIService, TRANSCRIPTION_MODEL
 from apps.ai.usage import record_usage
@@ -39,6 +40,16 @@ MET_VALUES = {
 
 # Mensajes de la conversación de hoy que se le envían a la IA (Fase 8.3).
 HISTORY_MESSAGES = 10
+# Registros de hoy (con su ID) que ve la IA para poder corregirlos o borrarlos (Fase 8.4).
+TODAY_LOGS_IN_CONTEXT = 20
+_NOT_FOUND_ONLY = "No encontré ese registro para modificarlo."
+_NOT_FOUND_NOTE = " (No encontré uno de los registros para modificarlo.)"
+
+
+def _day_range(day):
+    """Inicio y fin del día en Bogotá (el mismo rango que usa el contexto de la IA)."""
+    start = datetime.combine(day, time.min, tzinfo=ZoneInfo("America/Bogota"))
+    return start, start + timedelta(days=1)
 
 
 def _error_flag(usage) -> dict:
@@ -191,6 +202,20 @@ class ChatMessageView(APIView):
                 )
                 saved_exercises.append(exercise)
 
+        changes = None
+        if forced_mode == "register" and any(
+            result.get(k) for k in ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises")
+        ):
+            day_start, day_end = _day_range(today)
+            changes = apply_changes(user, result, day_start, day_end, user.profile.weight_kg,
+                                    calculate_calories_burned)
+            if changes["not_found"]:
+                # No confirmar algo que no pasó.
+                did_something = (changes["updated"] or changes["deleted"]
+                                 or result.get("extracted_foods") or result.get("extracted_exercises"))
+                result["message"] = (result.get("message", "") + _NOT_FOUND_NOTE).strip() if did_something \
+                    else _NOT_FOUND_ONLY
+
         confirmed_type = result.get("message_type", "text")
         user_message.message_type = confirmed_type
         user_message.extracted_data = result
@@ -203,10 +228,13 @@ class ChatMessageView(APIView):
             source="confirmed",
         )
         assistant_extracted = {
-            "extracted_foods": result.get("extracted_foods", []),
-            "extracted_exercises": result.get("extracted_exercises", []),
+            # Los corregidos se agregan aquí, después de crear los nuevos: así no se duplican.
+            "extracted_foods": result.get("extracted_foods", []) + (changes["food_cards"] if changes else []),
+            "extracted_exercises": result.get("extracted_exercises", []) + (changes["exercise_cards"] if changes else []),
             "daily_analysis": result.get("daily_analysis", {}),
             **_error_flag(ai.last_usage),
+            **({"updated": changes["updated"]} if changes and changes["updated"] else {}),
+            **({"deleted": changes["deleted"]} if changes and changes["deleted"] else {}),
         }
         assistant_message = ChatMessage.objects.create(
             session=session,
@@ -244,18 +272,18 @@ class ChatMessageView(APIView):
         })
 
     def _daily_context(self, user, day):
-        tz = ZoneInfo("America/Bogota")
-        start = datetime.combine(day, time.min, tzinfo=tz)
-        end = start + timedelta(days=1)
+        start, end = _day_range(day)
         meals = MealLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         exercises = ExerciseLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         meals_list = list(
-            meals.order_by("-occurred_at").values("name", "meal_type", "calories", "quantity_grams")[:7]
+            meals.order_by("-occurred_at").values(
+                "id", "name", "meal_type", "calories", "quantity_grams"
+            )[:TODAY_LOGS_IN_CONTEXT]
         )
         exercises_list = list(
             exercises.order_by("-occurred_at").values(
-                "name", "duration_minutes", "calories_burned", "exercise_type", "intensity"
-            )[:3]
+                "id", "name", "duration_minutes", "calories_burned", "exercise_type", "intensity"
+            )[:TODAY_LOGS_IN_CONTEXT]
         )
         return {
             "calories_consumed": meals.aggregate(v=Sum("calories"))["v"] or 0,

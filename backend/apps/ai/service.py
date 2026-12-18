@@ -158,9 +158,12 @@ def _check_energy_consistency(foods) -> None:
             }, ensure_ascii=False))
 
 
+# Correcciones y borrados de registros de hoy (Fase 8.4); los aplica apps/chat/corrections.py.
+_CHANGE_LISTS = ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises")
+
 # Historial (Fase 8.3): cada mensaje se recorta; el resumen entre corchetes solo lo ve la IA.
 _HISTORY_MAX_CHARS = 300
-_INTERNAL_NOTE_RE = re.compile(r"\s*\[(?:registró|escaneó)[^\]]*\]", re.IGNORECASE)
+_INTERNAL_NOTE_RE = re.compile(r"\s*\[(?:registró|escaneó|corrigió|borró)[^\]]*\]", re.IGNORECASE)
 # Respuestas de error guardadas antes de existir la marca ai_error.
 _ERROR_REPLIES = (
     "He alcanzado mi límite de consultas",
@@ -177,11 +180,11 @@ def _short(text: str) -> str:
 def _registered_summary(data: dict) -> str:
     parts = []
     for f in data.get("extracted_foods") or []:
-        if isinstance(f, dict):
+        if isinstance(f, dict) and not f.get("corrected"):
             grams = _number(f.get("quantity_grams"))
             parts.append(f"{f.get('name', '')} {grams:.0f}g" if grams else f"{f.get('name', '')}")
     for e in data.get("extracted_exercises") or []:
-        if isinstance(e, dict):
+        if isinstance(e, dict) and not e.get("corrected"):
             minutes = _number(e.get("duration_minutes"))
             parts.append(f"{e.get('name', '')} {minutes:.0f}min" if minutes else f"{e.get('name', '')}")
     return ", ".join(p for p in parts if p.strip())
@@ -201,6 +204,10 @@ def _format_history(history) -> str:
             summary = _registered_summary(data)
             if summary:
                 line += f" [registró: {summary}]"
+            if data.get("updated"):
+                line += f" [corrigió: {', '.join(map(str, data['updated']))}]"
+            if data.get("deleted"):
+                line += f" [borró: {', '.join(map(str, data['deleted']))}]"
         elif role == "user":
             if not content.strip() and data.get("image_data"):
                 line = "- Usuario: [escaneó una etiqueta]"
@@ -227,10 +234,15 @@ def _normalize_result(parsed: dict, user_mode: str) -> dict:
     parsed.setdefault("extracted_exercises", [])
     if not isinstance(parsed.get("daily_analysis"), dict) or not parsed["daily_analysis"]:
         parsed["daily_analysis"] = _default_daily_analysis()
+    for key in _CHANGE_LISTS:
+        if not isinstance(parsed.get(key), list):
+            parsed[key] = []
     if user_mode == "ask":
-        # Preguntar nunca registra: sin listas no se dibujan tarjetas en el chat.
+        # Preguntar nunca registra ni modifica: sin listas no se dibujan tarjetas en el chat.
         parsed["extracted_foods"] = []
         parsed["extracted_exercises"] = []
+        for key in _CHANGE_LISTS:
+            parsed[key] = []
     else:
         _apply_per_100g(parsed["extracted_foods"])
         _check_energy_consistency(parsed["extracted_foods"])
@@ -253,13 +265,14 @@ def _format_meals(meals) -> str:
     for m in meals or []:
         grams = m.get("quantity_grams")
         grams_txt = f" {grams:.0f}g" if isinstance(grams, (int, float)) and grams else ""
-        lines.append(f"  - {m.get('name', '')}{grams_txt} {float(m.get('calories') or 0):.0f}kcal ({m.get('meal_type', 'other')})")
+        log_id = f"#{m['id']} " if m.get("id") is not None else ""
+        lines.append(f"  - {log_id}{m.get('name', '')}{grams_txt} {float(m.get('calories') or 0):.0f}kcal ({m.get('meal_type', 'other')})")
     return "\n".join(lines) or "  (ninguna)"
 
 
 def _format_exercises(exercises) -> str:
     lines = [
-        f"  - {e.get('name', '')} {e.get('duration_minutes', 0)}min {float(e.get('calories_burned') or 0):.0f}kcal"
+        f"  - {'#' + str(e['id']) + ' ' if e.get('id') is not None else ''}{e.get('name', '')} {e.get('duration_minutes', 0)}min {float(e.get('calories_burned') or 0):.0f}kcal"
         f" ({e.get('exercise_type', 'other')}, {e.get('intensity', 'moderate')})"
         for e in exercises or []
     ]

@@ -360,7 +360,8 @@ class AIServiceUsageTests(TestCase):
              "completion_tokens_details": {"reasoning_tokens": 120}},
         )
         ai, result = self._process()
-        self.assertEqual(result, _FOOD_AI_RESPONSE)
+        # El servidor agrega las listas de correcciones (Fase 8.4) vacías; lo demás llega igual.
+        self.assertEqual({k: result[k] for k in _FOOD_AI_RESPONSE}, _FOOD_AI_RESPONSE)
         u = ai.last_usage
         self.assertEqual((u["model"], u["status"], u["attempts"]), ("openai/gpt-oss-120b", "ok", 1))
         self.assertEqual((u["prompt_tokens"], u["completion_tokens"], u["total_tokens"]), (2400, 300, 2700))
@@ -809,3 +810,126 @@ class InternalNoteNeverShownTests(TestCase):
         result = AIService().process_user_message("y un café", make_user().profile, _PROFILE_CONTEXT,
                                                   timezone.now(), "register", history=[])
         self.assertEqual(result["message"], "Registrado, Ana 😊")
+
+
+# ── Paso 8.4: corregir y borrar registros de hoy desde el chat ──────────────
+
+def _register_reply(**extra):
+    return json.dumps({"message": "Listo.", "message_type": "food_log",
+                       "extracted_foods": [], "extracted_exercises": [], **extra})
+
+
+@patch("apps.ai.service.Groq")
+class CorrectionsTests(TestCase):
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _send(self, mock_groq, reply, message="no, eran 200 g", mode="register"):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(reply)
+        return self.client.post("/api/v1/chat/message/", {"message": message, "mode": mode}, format="json")
+
+    def _salmon(self, mock_groq):
+        self._send(mock_groq, _register_reply(extracted_foods=[{
+            "name": "salmón a la plancha", "quantity_grams": 150, "meal_type": "lunch",
+            "calories_per_100g": 206, "protein_per_100g": 20, "carbs_per_100g": 0, "fat_per_100g": 12,
+            "confidence": "high", "event_date": None}]), message="Almorcé 150 g de salmón")
+        return MealLog.objects.get(user=self.user)
+
+    def test_grams_only_update_rescales_existing_values(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        data = self._send(mock_groq, _register_reply(
+            message="Listo, corregí el salmón a 200 g.",
+            updated_foods=[{"id": meal.id, "quantity_grams": 200}])).json()
+        meal.refresh_from_db()
+        self.assertEqual(MealLog.objects.filter(user=self.user).count(), 1)  # no se duplica
+        self.assertEqual((meal.quantity_grams, meal.calories, meal.protein_g, meal.fat_g), (200, 412.0, 40.0, 24.0))
+        ext = data["assistant_message"]["extracted_data"]
+        self.assertEqual(ext["extracted_foods"][0]["calories_estimated"], 412.0)
+        self.assertTrue(ext["extracted_foods"][0]["corrected"])
+        self.assertEqual(ext["updated"], ["salmón a la plancha 200g"])
+        self.assertEqual(data["daily_update"]["calories_consumed"], 412.0)
+        self.assertEqual(set(data), {"user_message", "assistant_message", "daily_update",
+                                     "foods_logged", "exercises_logged"})
+
+    def test_changed_food_uses_new_per_100g(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        self._send(mock_groq, _register_reply(updated_foods=[{
+            "id": meal.id, "name": "trucha a la plancha", "calories_per_100g": 150,
+            "protein_per_100g": 21, "carbs_per_100g": 0, "fat_per_100g": 6.6}]), message="era trucha")
+        meal.refresh_from_db()
+        self.assertEqual((meal.name, meal.calories, meal.protein_g), ("trucha a la plancha", 225.0, 31.5))
+
+    def test_delete_food(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        data = self._send(mock_groq, _register_reply(deleted_foods=[{"id": meal.id}]),
+                          message="olvida el salmón").json()
+        self.assertFalse(MealLog.objects.filter(id=meal.id).exists())
+        self.assertEqual(data["assistant_message"]["extracted_data"]["deleted"], ["salmón a la plancha"])
+        self.assertEqual(data["assistant_message"]["extracted_data"]["extracted_foods"], [])
+        self.assertEqual(data["daily_update"]["calories_consumed"], 0)
+
+    def test_exercise_update_recomputes_calories_and_delete(self, mock_groq):
+        self._send(mock_groq, json.dumps({"message": "Listo.", "message_type": "exercise_log", "extracted_foods": [],
+                                          "extracted_exercises": [{"name": "correr", "exercise_type": "cardio",
+                                                                   "duration_minutes": 30, "intensity": "moderate",
+                                                                   "calories_burned_estimated": 0}]}),
+                   message="corrí 30 minutos")
+        ex = ExerciseLog.objects.get(user=self.user)
+        self._send(mock_groq, _register_reply(updated_exercises=[{"id": ex.id, "duration_minutes": 45}]),
+                   message="fueron 45")
+        ex.refresh_from_db()
+        from apps.chat.views import calculate_calories_burned
+        self.assertEqual(ex.duration_minutes, 45)
+        self.assertEqual(ex.calories_burned, calculate_calories_burned("cardio", "moderate", 45, self.user.profile.weight_kg))
+        self._send(mock_groq, _register_reply(deleted_exercises=[{"id": ex.id}]), message="borra la carrera")
+        self.assertFalse(ExerciseLog.objects.filter(id=ex.id).exists())
+
+    def test_other_users_log_is_ignored(self, mock_groq):
+        other = make_user(email="otra@example.com")
+        from apps.chat.models import ChatSession
+        from django.utils import timezone as dj_tz
+        s = ChatSession.objects.create(user=other, date=dj_tz.localdate())
+        theirs = MealLog.objects.create(user=other, session=s, name="ajeno", quantity_grams=100, calories=100)
+        with self.assertLogs("apps.chat.corrections", level="WARNING"):
+            data = self._send(mock_groq, _register_reply(deleted_foods=[{"id": theirs.id}])).json()
+        self.assertTrue(MealLog.objects.filter(id=theirs.id).exists())
+        self.assertEqual(data["assistant_message"]["content"], "No encontré ese registro para modificarlo.")
+
+    def test_log_from_another_day_is_ignored(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        from datetime import timedelta
+        MealLog.objects.filter(id=meal.id).update(occurred_at=meal.occurred_at - timedelta(days=2))
+        with self.assertLogs("apps.chat.corrections", level="WARNING"):
+            self._send(mock_groq, _register_reply(updated_foods=[{"id": meal.id, "quantity_grams": 500}]))
+        meal.refresh_from_db()
+        self.assertEqual(meal.quantity_grams, 150)
+
+    def test_partial_failure_adds_note(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        with self.assertLogs("apps.chat.corrections", level="WARNING"):
+            data = self._send(mock_groq, _register_reply(
+                message="Listo, corregí el salmón.",
+                updated_foods=[{"id": meal.id, "quantity_grams": 200}], deleted_foods=[{"id": 999999}])).json()
+        self.assertEqual(data["assistant_message"]["content"],
+                         "Listo, corregí el salmón. (No encontré uno de los registros para modificarlo.)")
+
+    def test_ask_mode_never_modifies(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        self._send(mock_groq, json.dumps({"message": "Usa el modo Registrar.", "message_type": "text",
+                                          "deleted_foods": [{"id": meal.id}]}), message="borra el salmón", mode="ask")
+        self.assertTrue(MealLog.objects.filter(id=meal.id).exists())
+
+    def test_context_shows_ids(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        self._send(mock_groq, _register_reply(), message="y un café")
+        system_prompt = mock_groq.return_value.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+        self.assertIn(f"#{meal.id} salmón a la plancha 150g 309kcal (lunch)", system_prompt)
+
+    def test_history_summarizes_changes(self, mock_groq):
+        meal = self._salmon(mock_groq)
+        self._send(mock_groq, _register_reply(updated_foods=[{"id": meal.id, "quantity_grams": 200}]))
+        self._send(mock_groq, _register_reply(), message="¿cuánto llevo?")
+        system_prompt = mock_groq.return_value.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("[corrigió: salmón a la plancha 200g]", system_prompt)
+        self.assertNotIn("[registró: salmón a la plancha 200g]", system_prompt)
