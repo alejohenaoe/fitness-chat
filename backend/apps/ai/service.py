@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import re
 import time
 from datetime import datetime
@@ -13,6 +14,8 @@ from django.conf import settings
 from PIL import Image
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+logger = logging.getLogger(__name__)
 
 
 def _load_template(filename: str) -> Template:
@@ -72,6 +75,89 @@ def _default_daily_analysis() -> dict:
     return {**_DEFAULT_DAILY_ANALYSIS, "recommendations": []}
 
 
+# Calorías frente a macros (4 kcal/g proteína y carbos, 9 kcal/g grasa). Por fibra y redondeo una
+# diferencia de ~10-15 % es normal; más de 25 % indica que la IA mezcló valores.
+_ENERGY_MISMATCH_RATIO = 0.25
+_ENERGY_CHECK_MIN_KCAL = 50
+
+# La IA da los valores por 100 g y el servidor los multiplica por la porción: así la cuenta no la
+# hace la IA (antes a veces ponía las calorías de la porción con los macros de 100 g).
+_PER_100G_FIELDS = (
+    ("calories_per_100g", "calories_estimated"),
+    ("protein_per_100g", "protein_g"),
+    ("carbs_per_100g", "carbs_g"),
+    ("fat_per_100g", "fat_g"),
+)
+_MAX_KCAL_PER_100G = 900  # grasa pura
+_MAX_MACROS_PER_100G = 100  # proteína + carbos + grasa no pueden pasar de 100 g por 100 g
+
+
+def _number(value):
+    """Número de la IA (acepta "150" como texto); None si no es un número."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _per_100g_values(food: dict):
+    """Los 4 valores por 100 g si son válidos; si falta alguno o es imposible, None."""
+    values = {src: _number(food.get(src)) for src, _ in _PER_100G_FIELDS}
+    if any(v is None or v < 0 for v in values.values()):
+        return None
+    macros = values["protein_per_100g"] + values["carbs_per_100g"] + values["fat_per_100g"]
+    if values["calories_per_100g"] > _MAX_KCAL_PER_100G or macros > _MAX_MACROS_PER_100G:
+        logger.warning("ai_impossible_per_100g %s", json.dumps(
+            {"food": food.get("name", ""), **values}, ensure_ascii=False))
+        return None
+    return values
+
+
+def _apply_per_100g(foods) -> None:
+    """Calcula calorías y macros de la porción a partir de los valores por 100 g.
+
+    Si faltan los gramos o los valores por 100 g (o son imposibles), deja los totales que
+    haya mandado la IA, como antes. El escaneo no manda valores por 100 g: no se recalcula.
+    """
+    for food in foods or []:
+        if not isinstance(food, dict):
+            continue
+        grams = _number(food.get("quantity_grams"))
+        values = _per_100g_values(food) if grams and grams > 0 else None
+        if values is None:
+            continue
+        for src, dst in _PER_100G_FIELDS:
+            food[dst] = round(values[src] * grams / 100, 1)
+
+
+def _check_energy_consistency(foods) -> None:
+    """Solo registra en el log los alimentos cuyas calorías no cuadran con sus macros; no cambia nada.
+
+    Usa los valores por 100 g si están (no dependen del tamaño de la porción); si no, los totales.
+    """
+    for food in foods or []:
+        if not isinstance(food, dict):
+            continue
+        values = _per_100g_values(food)
+        if values is not None:
+            kcal, p, c, f = (values[src] for src, _ in _PER_100G_FIELDS)
+        else:
+            kcal, p, c, f = (_number(food.get(dst)) or 0 for _, dst in _PER_100G_FIELDS)
+        from_macros = 4 * p + 4 * c + 9 * f
+        if max(kcal, from_macros) < _ENERGY_CHECK_MIN_KCAL:
+            continue
+        # Relativa al menor de los dos: el caso salmón/pollo (309 frente a 235 kcal) da 32 %.
+        diff = abs(kcal - from_macros) / max(min(kcal, from_macros), 1)
+        if diff > _ENERGY_MISMATCH_RATIO:
+            logger.warning("ai_energy_mismatch %s", json.dumps({
+                "food": food.get("name", ""), "grams": food.get("quantity_grams"),
+                "per_100g": values is not None, "kcal": round(kcal),
+                "kcal_from_macros": round(from_macros), "diff_pct": round(diff * 100),
+            }, ensure_ascii=False))
+
+
 def _normalize_result(parsed: dict, user_mode: str) -> dict:
     """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato."""
     if not isinstance(parsed, dict):
@@ -86,6 +172,9 @@ def _normalize_result(parsed: dict, user_mode: str) -> dict:
         # Preguntar nunca registra: sin listas no se dibujan tarjetas en el chat.
         parsed["extracted_foods"] = []
         parsed["extracted_exercises"] = []
+    else:
+        _apply_per_100g(parsed["extracted_foods"])
+        _check_energy_consistency(parsed["extracted_foods"])
     return parsed
 
 

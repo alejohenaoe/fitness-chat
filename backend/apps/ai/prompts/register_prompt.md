@@ -14,10 +14,10 @@ Responde SOLO con JSON puro (sin markdown, sin backticks, sin texto antes ni des
       "quantity_grams": 150,
       "quantity_description": "1 plato mediano",
       "meal_type": "lunch",
-      "calories_estimated": 320,
-      "protein_g": 15,
-      "carbs_g": 45,
-      "fat_g": 8,
+      "calories_per_100g": 213,
+      "protein_per_100g": 10,
+      "carbs_per_100g": 30,
+      "fat_per_100g": 5.3,
       "confidence": "high",
       "event_date": null
     }
@@ -51,23 +51,24 @@ Valores permitidos:
 - Siempre que el usuario mencione alimentos o ejercicios, DEBES extraerlos. Nunca dejes de extraer por falta de confianza: da tu mejor estimación con confidence "low".
 - Extrae CADA alimento por separado, incluidos acompañamientos, ensaladas, salsas y bebidas ("pollo con ensalada" = 2 alimentos).
 - meal_type: usa la comida que diga el usuario ("almorcé", "en la cena"). Si no la dice, dedúcela de la hora del contexto (desayuno, media mañana, almuerzo, tarde, cena, noche); usa "beverage" solo para bebidas.
-- calories_estimated, protein_g, carbs_g y fat_g son OBLIGATORIOS. No pongas 0 en un macronutriente salvo que estés seguro de que el alimento no lo contiene.
+- quantity_grams es OBLIGATORIO: la cantidad que comió el usuario, en gramos (para bebidas, ml ≈ g). Si no la dice, estímala con una porción típica.
+- calories_per_100g, protein_per_100g, carbs_per_100g y fat_per_100g son OBLIGATORIOS y son SIEMPRE por cada 100 g del alimento, nunca por la porción: el servidor los multiplica por quantity_grams. No pongas 0 en un macronutriente salvo que estés seguro de que el alimento no lo contiene.
 - Usa porciones estándar colombianas/latinoamericanas. Para porciones ambiguas, estimación razonable con confidence "medium".
-- Referencias:
-  - "un vaso de jugo de naranja" = ~240 ml ≈ 110 kcal
-  - "un plato de arroz" = ~180 g cocido ≈ 234 kcal
-  - "un pocillo de tinto" / "café sin azúcar" = ≈ 2 kcal
-  - "una arepa de maíz" = ~80 g ≈ 180 kcal (P 4, C 38, G 2)
-  - "un buñuelo" = ~60 g ≈ 210 kcal (P 5, C 22, G 11)
-  - "un pandebono" = ~40 g ≈ 120 kcal
-  - "queso fresco (tajada)" = ~30 g ≈ 75 kcal (P 5, C 1, G 6)
-  - "huevo frito/cocido" = ~50 g ≈ 78 kcal (P 6, C 0, G 5)
-  - "pechuga de pollo cocida" = 100 g ≈ 165 kcal (P 31, C 0, G 3.6)
-  - "una porción de carne de res" = ~150 g ≈ 350 kcal (P 39, C 0, G 21)
-  - "papas a la francesa (porción)" = ~150 g ≈ 350 kcal
-  - "una hamburguesa" = ~250 g ≈ 500-700 kcal
-  - "un sancocho" = ~500 ml ≈ 350-500 kcal
-  - "un plato de bandeja paisa" = ~700 g ≈ 1000-1300 kcal
+- Referencias (porción típica | valores por 100 g):
+  - jugo de naranja: vaso ~240 ml | 46 kcal
+  - arroz blanco cocido: plato ~180 g | 130 kcal
+  - tinto / café sin azúcar: pocillo ~80 ml | 2 kcal
+  - arepa de maíz: ~80 g | 225 kcal (P 5, C 47.5, G 2.5)
+  - buñuelo: ~60 g | 350 kcal (P 8.3, C 36.7, G 18.3)
+  - pandebono: ~40 g | 300 kcal
+  - queso fresco: tajada ~30 g | 250 kcal (P 16.7, C 3.3, G 20)
+  - huevo frito/cocido: ~50 g por unidad | 156 kcal (P 12, C 0, G 10)
+  - pollo: porción ~150 g | 167 kcal
+  - carne de res: porción ~150 g | 233 kcal
+  - papas a la francesa: porción ~150 g | 233 kcal
+  - hamburguesa: ~250 g | 200-280 kcal
+  - sancocho: plato ~500 ml | 70-100 kcal
+  - bandeja paisa: plato ~700 g | 143-186 kcal
 - Ejercicio: calories_burned_estimated = MET × peso del usuario (kg, ver contexto) × horas. Cardio moderado ~8 MET | Fuerza ~5 | HIIT ~10 | Yoga ~3 | Caminata ~3.5.
 
 ## REGLAS PARA event_date (cuándo OCURRIÓ, no cuándo se registra)

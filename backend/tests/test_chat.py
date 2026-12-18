@@ -547,3 +547,131 @@ class PromptUserTimeTests(TestCase):
         self.profile.timezone = "No/Existe"
         p = self._prompt_at_utc(2026, 12, 18, 18, 5)
         self.assertIn("2026-12-18 13:05", p)
+
+
+class EnergyConsistencyTests(TestCase):
+    """El servidor avisa en el log cuando las calorías de un alimento no cuadran con sus macros."""
+
+    def _check(self, **food):
+        from apps.ai.service import _check_energy_consistency
+        _check_energy_consistency([{"name": "x", "quantity_grams": 150, **food}])
+
+    def test_mismatch_is_logged(self):
+        # El caso real: salmón con las calorías del salmón y los macros del pollo.
+        with self.assertLogs("apps.ai.service", level="WARNING") as logs:
+            self._check(calories_estimated=309, protein_g=46.5, carbs_g=0, fat_g=5.4)
+        self.assertIn("ai_energy_mismatch", logs.output[0])
+        self.assertIn('"diff_pct": 32', logs.output[0])
+
+    def test_consistent_food_is_not_logged(self):
+        with self.assertNoLogs("apps.ai.service", level="WARNING"):
+            self._check(calories_estimated=310, protein_g=30, carbs_g=0, fat_g=18)
+
+    def test_small_values_are_ignored(self):
+        with self.assertNoLogs("apps.ai.service", level="WARNING"):
+            self._check(calories_estimated=2, protein_g=0.3, carbs_g=0, fat_g=0)
+
+    def test_does_not_change_the_food(self):
+        from apps.ai.service import _check_energy_consistency
+        foods = [{"name": "x", "calories_estimated": 309, "protein_g": 46.5, "carbs_g": 0, "fat_g": 5.4}]
+        with self.assertLogs("apps.ai.service", level="WARNING"):
+            _check_energy_consistency(foods)
+        self.assertEqual(foods[0]["calories_estimated"], 309)
+
+
+class Per100gScalingTests(TestCase):
+    """La IA da valores por 100 g; el servidor los multiplica por la porción."""
+
+    def _apply(self, **food):
+        from apps.ai.service import _apply_per_100g
+        item = {"name": "x", **food}
+        _apply_per_100g([item])
+        return item
+
+    def test_chicken_150g_is_scaled(self):
+        # El caso real: la IA dejaba P 31 (valor por 100 g) para 150 g.
+        f = self._apply(quantity_grams=150, calories_per_100g=165, protein_per_100g=31,
+                        carbs_per_100g=0, fat_per_100g=3.6)
+        self.assertEqual((f["calories_estimated"], f["protein_g"], f["carbs_g"], f["fat_g"]),
+                         (247.5, 46.5, 0.0, 5.4))
+
+    def test_per_100g_overrides_ai_totals(self):
+        f = self._apply(quantity_grams=150, calories_per_100g=165, protein_per_100g=31, carbs_per_100g=0,
+                        fat_per_100g=3.6, calories_estimated=250, protein_g=31, fat_g=3.5)
+        self.assertEqual(f["protein_g"], 46.5)
+
+    def test_numeric_strings_are_accepted(self):
+        f = self._apply(quantity_grams="200", calories_per_100g="130", protein_per_100g="2.7",
+                        carbs_per_100g="28", fat_per_100g="0.3")
+        self.assertEqual(f["calories_estimated"], 260.0)
+
+    def test_without_per_100g_keeps_totals(self):
+        f = self._apply(quantity_grams=150, calories_estimated=310, protein_g=30, carbs_g=0, fat_g=18)
+        self.assertEqual((f["calories_estimated"], f["protein_g"], f["fat_g"]), (310, 30, 18))
+
+    def test_incomplete_per_100g_keeps_totals(self):
+        f = self._apply(quantity_grams=150, calories_per_100g=165, protein_per_100g=31,
+                        calories_estimated=250, protein_g=46)
+        self.assertEqual((f["calories_estimated"], f["protein_g"]), (250, 46))
+
+    def test_missing_grams_keeps_totals(self):
+        f = self._apply(calories_per_100g=165, protein_per_100g=31, carbs_per_100g=0, fat_per_100g=3.6,
+                        calories_estimated=250)
+        self.assertEqual(f["calories_estimated"], 250)
+
+    def test_impossible_values_keep_totals_and_log(self):
+        with self.assertLogs("apps.ai.service", level="WARNING") as logs:
+            f = self._apply(quantity_grams=100, calories_per_100g=1500, protein_per_100g=10,
+                            carbs_per_100g=10, fat_per_100g=10, calories_estimated=300)
+        self.assertEqual(f["calories_estimated"], 300)
+        self.assertIn("ai_impossible_per_100g", logs.output[0])
+
+    def test_macros_over_100g_are_impossible(self):
+        with self.assertLogs("apps.ai.service", level="WARNING"):
+            f = self._apply(quantity_grams=100, calories_per_100g=400, protein_per_100g=60,
+                            carbs_per_100g=50, fat_per_100g=5, calories_estimated=300)
+        self.assertEqual(f["calories_estimated"], 300)
+
+
+@patch("apps.ai.service.Groq")
+class Per100gEndToEndTests(TestCase):
+    """Con valores por 100 g, el MealLog, la tarjeta del chat y los totales usan la porción calculada."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def test_register_saves_scaled_totals(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps({
+            "message": "Registrado.", "message_type": "food_log", "extracted_exercises": [],
+            "extracted_foods": [{
+                "name": "pechuga de pollo a la plancha", "quantity_grams": 150,
+                "quantity_description": "1 porción", "meal_type": "dinner",
+                "calories_per_100g": 165, "protein_per_100g": 31, "carbs_per_100g": 0, "fat_per_100g": 3.6,
+                "confidence": "high", "event_date": None,
+            }],
+        }))
+        data = self.client.post("/api/v1/chat/message/",
+                                {"message": "Cené 150 g de pechuga", "mode": "register"}, format="json").json()
+        meal = MealLog.objects.get(user=self.user)
+        self.assertEqual((meal.calories, meal.protein_g, meal.fat_g), (247.5, 46.5, 5.4))
+        card = data["assistant_message"]["extracted_data"]["extracted_foods"][0]
+        self.assertEqual((card["calories_estimated"], card["protein_g"]), (247.5, 46.5))
+        self.assertEqual(data["daily_update"]["protein_g"], 46.5)
+        self.assertEqual(set(data), {"user_message", "assistant_message", "daily_update",
+                                     "foods_logged", "exercises_logged"})
+
+    @patch("apps.chat.views.USDAService")
+    def test_scan_is_not_rescaled(self, mock_usda, mock_groq):
+        # La etiqueta da valores por porción: el escaneo no manda valores por 100 g y no se recalcula.
+        mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps({
+            "message": "Avena: 150 kcal por porción.", "message_type": "food_log", "extracted_exercises": [],
+            "extracted_foods": [{"name": "Avena", "quantity_grams": 40, "meal_type": "breakfast",
+                                 "calories_estimated": 150, "protein_g": 5, "carbs_g": 27, "fat_g": 3,
+                                 "confidence": "high", "event_date": None}],
+        }))
+        resp = self.client.post("/api/v1/chat/scan/", {"image": _make_jpeg_file()}, format="multipart")
+        self.assertEqual(resp.status_code, 200)
+        meal = MealLog.objects.get(user=self.user)
+        self.assertEqual((meal.calories, meal.protein_g), (150, 5))
