@@ -1,4 +1,5 @@
 import io
+import json
 from unittest.mock import patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -6,6 +7,8 @@ from rest_framework.test import APIClient
 from PIL import Image
 from apps.nutrition.models import MealLog
 from apps.exercise.models import ExerciseLog
+from apps.ai.models import AIUsage
+from apps.ai.usage import record_usage
 from .helpers import authed_client, make_user
 
 _FOOD_AI_RESPONSE = {
@@ -216,3 +219,177 @@ class ChatScanTests(TestCase):
 
     def test_requires_auth(self):
         self.assertEqual(APIClient().post("/api/v1/chat/scan/").status_code, 401)
+
+
+# ── Consumo de la IA por usuario (Fase 8.1) ─────────────────────────────────
+
+_USAGE = {
+    "model": "openai/gpt-oss-120b", "status": "ok", "attempts": 1,
+    "prompt_tokens": 2400, "completion_tokens": 300, "total_tokens": 2700,
+    "cached_tokens": 1800, "reasoning_tokens": 120, "duration_ms": 950,
+}
+
+
+def _groq_response(content, usage=None):
+    from types import SimpleNamespace
+    from groq.types import CompletionUsage
+    usage = usage or {"prompt_tokens": 2400, "completion_tokens": 300, "total_tokens": 2700}
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        usage=CompletionUsage.construct(**usage),
+    )
+
+
+def _rate_limit_error():
+    import httpx
+    from groq import RateLimitError
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    return RateLimitError("Rate limit reached", response=httpx.Response(429, request=request), body=None)
+
+
+class AIUsageRecordingTests(TestCase):
+    """La vista guarda una fila de AIUsage por llamada, sin cambiar la respuesta."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _post_message(self, mock_ai, mode, ai_response):
+        mock_ai.return_value.process_user_message.return_value = ai_response
+        mock_ai.return_value.last_usage = dict(_USAGE)
+        return self.client.post("/api/v1/chat/message/",
+                                {"message": "almorcé salmón", "mode": mode}, format="json")
+
+    @patch("apps.chat.views.AIService")
+    def test_register_records_usage(self, mock_ai):
+        resp = self._post_message(mock_ai, "register", _FOOD_AI_RESPONSE)
+        self.assertEqual(resp.status_code, 200)
+        row = AIUsage.objects.get(user=self.user)
+        self.assertEqual(row.kind, "register")
+        self.assertEqual(row.model, "openai/gpt-oss-120b")
+        self.assertEqual(row.status, "ok")
+        self.assertEqual((row.prompt_tokens, row.completion_tokens, row.total_tokens), (2400, 300, 2700))
+        self.assertEqual((row.cached_tokens, row.reasoning_tokens, row.duration_ms), (1800, 120, 950))
+
+    @patch("apps.chat.views.AIService")
+    def test_ask_records_usage(self, mock_ai):
+        self._post_message(mock_ai, "ask", _ASK_AI_RESPONSE)
+        self.assertEqual(AIUsage.objects.get(user=self.user).kind, "ask")
+
+    @patch("apps.chat.views.AIService")
+    def test_response_shape_unchanged_with_usage(self, mock_ai):
+        data = self._post_message(mock_ai, "ask", _ASK_AI_RESPONSE).json()
+        self.assertEqual(set(data), {"user_message", "assistant_message", "daily_update",
+                                     "foods_logged", "exercises_logged"})
+
+    @patch("apps.chat.views.AIService")
+    def test_non_dict_usage_is_ignored(self, mock_ai):
+        # Un mock sin last_usage real (como en las pruebas antiguas) no debe crear filas.
+        mock_ai.return_value.process_user_message.return_value = _ASK_AI_RESPONSE
+        resp = self.client.post("/api/v1/chat/message/",
+                                {"message": "hola", "mode": "ask"}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(AIUsage.objects.count(), 0)
+
+    @patch("apps.ai.usage.AIUsage.objects.create", side_effect=RuntimeError("db caída"))
+    @patch("apps.chat.views.AIService")
+    def test_failure_saving_usage_does_not_break_response(self, mock_ai, _create):
+        with self.assertLogs("apps.ai.usage", level="ERROR"):
+            resp = self._post_message(mock_ai, "register", _FOOD_AI_RESPONSE)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(MealLog.objects.filter(user=self.user).count(), 1)
+
+    @patch("apps.chat.views.USDAService")
+    @patch("apps.chat.views.AIService")
+    def test_scan_records_usage(self, mock_ai, mock_usda):
+        mock_ai.return_value.process_image.return_value = {
+            "message": "ok", "extracted_foods": [], "extracted_exercises": [],
+            "message_type": "food_log", "daily_analysis": {},
+        }
+        mock_ai.return_value.last_usage = {**_USAGE, "model": "qwen/qwen3.8-27b"}
+        resp = self.client.post("/api/v1/chat/scan/", {"image": _make_jpeg_file()}, format="multipart")
+        self.assertEqual(resp.status_code, 200)
+        row = AIUsage.objects.get(user=self.user)
+        self.assertEqual((row.kind, row.model), ("scan", "qwen/qwen3.8-27b"))
+
+    @patch("apps.chat.views.AIService")
+    def test_transcribe_records_request(self, mock_ai):
+        mock_ai.return_value.transcribe_audio.return_value = "almorcé salmón"
+        audio = SimpleUploadedFile("nota.m4a", b"\x00" * 100, content_type="audio/mp4")
+        resp = self.client.post("/api/v1/chat/transcribe/", {"audio": audio}, format="multipart")
+        self.assertEqual(resp.status_code, 200)
+        row = AIUsage.objects.get(user=self.user)
+        self.assertEqual((row.kind, row.status, row.total_tokens), ("transcribe", "ok", 0))
+
+    @patch("apps.chat.views.AIService")
+    def test_transcribe_rate_limit_recorded(self, mock_ai):
+        mock_ai.return_value.transcribe_audio.side_effect = _rate_limit_error()
+        audio = SimpleUploadedFile("nota.m4a", b"\x00" * 100, content_type="audio/mp4")
+        resp = self.client.post("/api/v1/chat/transcribe/", {"audio": audio}, format="multipart")
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(AIUsage.objects.get(user=self.user).status, "rate_limited")
+
+    def test_deleting_account_deletes_usage(self):
+        record_usage(self.user, "ask", dict(_USAGE))
+        self.assertEqual(AIUsage.objects.count(), 1)
+        self.user.delete()
+        self.assertEqual(AIUsage.objects.count(), 0)
+
+
+@patch("apps.ai.service.Groq")
+class AIServiceUsageTests(TestCase):
+    """AIService anota el consumo de cada llamada en last_usage, sin cambiar lo que devuelve."""
+
+    def setUp(self):
+        self.profile = make_user().profile
+        self.context = {"calories_consumed": 0, "calories_burned": 0}
+
+    def _process(self):
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        ai = AIService()
+        result = ai.process_user_message("almorcé salmón", self.profile, self.context,
+                                         timezone.now(), "register")
+        return ai, result
+
+    def test_ok_reads_tokens_including_cached_and_reasoning(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps(_FOOD_AI_RESPONSE),
+            {"prompt_tokens": 2400, "completion_tokens": 300, "total_tokens": 2700,
+             "prompt_tokens_details": {"cached_tokens": 1800},
+             "completion_tokens_details": {"reasoning_tokens": 120}},
+        )
+        ai, result = self._process()
+        self.assertEqual(result, _FOOD_AI_RESPONSE)
+        u = ai.last_usage
+        self.assertEqual((u["model"], u["status"], u["attempts"]), ("openai/gpt-oss-120b", "ok", 1))
+        self.assertEqual((u["prompt_tokens"], u["completion_tokens"], u["total_tokens"]), (2400, 300, 2700))
+        self.assertEqual((u["cached_tokens"], u["reasoning_tokens"]), (1800, 120))
+        self.assertIsInstance(u["duration_ms"], int)
+
+    def test_missing_details_are_none(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            json.dumps(_ASK_AI_RESPONSE))
+        ai, _ = self._process()
+        self.assertIsNone(ai.last_usage["cached_tokens"])
+        self.assertIsNone(ai.last_usage["reasoning_tokens"])
+
+    def test_fallback_counts_attempts_and_model(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.side_effect = [
+            _rate_limit_error(), _groq_response(json.dumps(_ASK_AI_RESPONSE))]
+        ai, _ = self._process()
+        self.assertEqual((ai.last_usage["model"], ai.last_usage["attempts"], ai.last_usage["status"]),
+                         ("qwen/qwen3.8-27b", 2, "ok"))
+
+    def test_all_models_rate_limited(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.side_effect = _rate_limit_error()
+        ai, result = self._process()
+        self.assertEqual((ai.last_usage["status"], ai.last_usage["attempts"]), ("rate_limited", 3))
+        self.assertNotIn("total_tokens", ai.last_usage)
+        self.assertIn("límite", result["message"])
+
+    def test_invalid_json_is_flagged(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response("esto no es json")
+        ai, result = self._process()
+        self.assertEqual(ai.last_usage["status"], "invalid_json")
+        self.assertEqual(result["message"], "esto no es json")

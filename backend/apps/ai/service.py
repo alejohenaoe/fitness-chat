@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+import time
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -44,6 +45,7 @@ _TRANSCRIPTION_PROMPT = (
     "kilocalorías, proteína, carbohidratos."
 )
 TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
+_VISION_MODEL = "qwen/qwen3.8-27b"
 
 # Frases que Whisper inventa cuando el audio es silencio o ruido (vienen de subtítulos de videos).
 _SILENCE_HALLUCINATIONS = {
@@ -52,6 +54,23 @@ _SILENCE_HALLUCINATIONS = {
     "subtítulos realizados por la comunidad de amaraorg", "subtítulos por la comunidad de amaraorg",
     "música", "aplausos", "",
 }
+
+
+def _usage_from_response(response) -> dict:
+    """Tokens que Groq reporta en la respuesta. Los campos que no vengan quedan en None."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return {}
+    data = usage.to_dict() if hasattr(usage, "to_dict") else usage.model_dump()
+    prompt_details = data.get("prompt_tokens_details") or {}
+    completion_details = data.get("completion_tokens_details") or {}
+    return {
+        "prompt_tokens": data.get("prompt_tokens"),
+        "completion_tokens": data.get("completion_tokens"),
+        "total_tokens": data.get("total_tokens"),
+        "cached_tokens": prompt_details.get("cached_tokens"),
+        "reasoning_tokens": completion_details.get("reasoning_tokens"),
+    }
 
 
 def _is_silence_hallucination(text: str) -> bool:
@@ -74,6 +93,8 @@ class AIService:
     def __init__(self):
         self.client = Groq(api_key=settings.GROQ_API_KEY)
         self.model = "openai/gpt-oss-120b"
+        # Consumo de la última llamada; la vista lo guarda en AIUsage (apps/ai/usage.py).
+        self.last_usage = None
 
     def transcribe_audio(self, filename: str, content: bytes) -> str:
         """Convierte una nota de voz en texto. Deja pasar RateLimitError para que la vista responda 429."""
@@ -116,7 +137,13 @@ class AIService:
         )
 
         last_error = None
+        response = None
+        used_model = ""
+        attempts = 0
+        started = time.monotonic()
         for model in _FALLBACK_MODELS:
+            attempts += 1
+            used_model = model
             try:
                 response = self.client.chat.completions.create(
                     model=model,
@@ -137,7 +164,9 @@ class AIService:
                 last_error = e
                 break
 
+        status = "ok"
         if last_error:
+            status = "rate_limited" if isinstance(last_error, RateLimitError) else "error"
             if isinstance(last_error, RateLimitError):
                 retry_time = _format_retry_time(last_error)
                 if retry_time:
@@ -172,6 +201,7 @@ class AIService:
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError:
+            status = "invalid_json"
             parsed = {
                 "message": raw,
                 "extracted_foods": [],
@@ -184,6 +214,13 @@ class AIService:
                     "next_meal_suggestion": "",
                 },
             }
+        self.last_usage = {
+            "model": used_model,
+            "status": status,
+            "attempts": attempts,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            **(_usage_from_response(response) if not last_error else {}),
+        }
         return parsed
 
     def process_image(self, image_bytes: bytes, current_time: datetime) -> dict:
@@ -236,9 +273,12 @@ class AIService:
             '}'
         )
 
+        response = None
+        status = "ok"
+        started = time.monotonic()
         try:
             response = self.client.chat.completions.create(
-                model="qwen/qwen3.8-27b",
+                model=_VISION_MODEL,
                 messages=[
                     {
                         "role": "user",
@@ -258,7 +298,9 @@ class AIService:
                 extra_body={"reasoning_effort": "none"},
             )
             raw = response.choices[0].message.content
-        except Exception:
+        except Exception as exc:
+            response = None
+            status = "rate_limited" if isinstance(exc, RateLimitError) else "error"
             raw = json.dumps({
                 "message": "No pude leer la etiqueta. Intenta tomar una foto más clara.",
                 "extracted_foods": [],
@@ -279,9 +321,10 @@ class AIService:
         raw = raw.strip()
 
         try:
-            return json.loads(raw)
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
-            return {
+            status = "invalid_json"
+            parsed = {
                 "message": raw,
                 "extracted_foods": [],
                 "extracted_exercises": [],
@@ -290,6 +333,14 @@ class AIService:
                     "status": "on_track", "short_message": "", "recommendations": [], "next_meal_suggestion": "",
                 },
             }
+        self.last_usage = {
+            "model": _VISION_MODEL,
+            "status": status,
+            "attempts": 1,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            **_usage_from_response(response),
+        }
+        return parsed
 
     def generate_daily_summary(
         self, profile, daily_data: dict, current_time: datetime

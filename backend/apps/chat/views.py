@@ -17,7 +17,8 @@ from .models import ChatSession, ChatMessage
 from .serializers import ChatSessionSerializer, ChatMessageSerializer
 from .date_utils import resolve_event_date
 from groq import RateLimitError
-from apps.ai.service import AIService
+from apps.ai.service import AIService, TRANSCRIPTION_MODEL
+from apps.ai.usage import record_usage
 from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
 from apps.nutrition.usda_service import USDAService
@@ -112,9 +113,11 @@ class ChatMessageView(APIView):
 
         daily_context = self._daily_context(user, today)
         now = timezone.now()
-        result = AIService().process_user_message(
+        ai = AIService()
+        result = ai.process_user_message(
             message_content, user.profile, daily_context, now, forced_mode
         )
+        record_usage(user, forced_mode, ai.last_usage)
         if forced_mode == "register" and result.get("extracted_foods"):
             for food in result["extracted_foods"]:
                 event_date = resolve_event_date(food.get("event_date"), now, user_tz)
@@ -268,12 +271,16 @@ class ChatTranscribeView(APIView):
         if not ext:
             return Response({"error": "Formato de audio no soportado"}, status=415)
 
+        # Whisper no se mide en tokens: solo se registra la solicitud y su resultado.
         try:
             text = AIService().transcribe_audio(f"nota.{ext}", audio.read())
         except RateLimitError:
+            record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "rate_limited"})
             return Response({"error": "Límite de transcripciones alcanzado"}, status=429)
         except Exception:
+            record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "error"})
             return Response({"error": "No se pudo transcribir el audio"}, status=502)
+        record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "ok"})
 
         if not text:
             return Response({"error": "No se escuchó nada"}, status=422)
@@ -314,10 +321,12 @@ class ChatScanView(APIView):
         img.convert("RGB").save(buf, format="JPEG", quality=80)
         image_data = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
-        result = AIService().process_image(
+        ai = AIService()
+        result = ai.process_image(
             image_bytes=image_bytes,
             current_time=now,
         )
+        record_usage(user, "scan", ai.last_usage)
         usda_svc = USDAService()
 
         enriched_foods = []

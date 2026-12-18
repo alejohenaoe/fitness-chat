@@ -103,3 +103,14 @@ CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
 
 GROQ_API_KEY = config("GROQ_API_KEY", default="")
 USDA_API_KEY = config("USDA_API_KEY", default="")
+
+# Solo agrega la salida de apps.ai (una línea de consumo por llamada a la IA, sin el texto del
+# mensaje); el resto del logging sigue con los valores por defecto de Django.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {
+        "apps.ai": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
+}
