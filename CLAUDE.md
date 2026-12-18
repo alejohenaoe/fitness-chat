@@ -71,7 +71,7 @@ All endpoints are under `/api/v1/` (`fitnesschat/urls.py` → `fitnesschat/api_v
 Other AI endpoints: `POST chat/transcribe/` (Whisper voice notes) and `POST chat/scan/` (nutrition-label scan using the vision model in `process_image()`).
 
 ### Groq models
-Configured in `backend/apps/ai/service.py`: `_FALLBACK_MODELS` (text: `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b`), `process_image()` (vision, `qwen/qwen3.8-27b`), `TRANSCRIPTION_MODEL` (`whisper-large-v3-turbo`). Groq deprecates models often; the active/deprecated list is kept in `AGENTS.md`. When changing a model, update `service.py` first, then that table.
+Configured in `backend/apps/ai/service.py`: `_FALLBACK_MODELS` (text: `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b`), `_VISION_MODEL` (vision, used by `process_image()`: `qwen/qwen3.8-27b`), `TRANSCRIPTION_MODEL` (`whisper-large-v3-turbo`). Groq deprecates models often; the active/deprecated list is kept in `AGENTS.md`. When changing a model, update `service.py` first, then that table.
 
 ### Web ↔ mobile shared code
 There is no monorepo. Pure-TS files are **copied** from `frontend/src` to `mobile/src` (types, `utils/*`, `constants/meals.ts`). `services/api.ts` and `stores/useAppStore.ts` are adapted copies (`localStorage` → `expo-secure-store`, env var name). If you change one of these in `frontend/`, update the mobile copy too. The full mapping is in `docs/phase3-mobile-code-map.md`.

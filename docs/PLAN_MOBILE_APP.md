@@ -134,12 +134,17 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 
 *Goal: a smarter AI without either app noticing the change.*
 
+> **Detailed plan: `docs/phase8-ai-plan.md`** (approved 2026-12-17). It replaces the original step list, and the steps, findings and decisions are kept there.
+
 - **Analysis:** go through `apps/ai/` (`service.py`, `classifier.py`, prompts) and `apps/chat/views.py`. Hard rule: **the response shape stays the same**, and the Phase 0 contract tests enforce it.
-- **Steps, each with its own gate:**
-  1. Conversation history (today the AI only receives the current message, so it can't resolve "add 2 more of those").
-  2. LangChain (`langchain-groq`): structured output with Pydantic models and model fallbacks, replacing the manual JSON parsing and the manual fallback loop.
-  3. LangSmith for observability (prompts, responses, cost, errors).
-  4. *Optional:* tools with LangGraph (questions about past days, editing entries by chat, USDA lookup).
+- **Steps, each with its own gate** (new order after the token analysis; details in the plan above):
+  1. 8.1 Measure token usage.
+  2. 8.2 Optimize the current call: prompt order for caching, unused fields, one prompt per mode, compact context.
+  3. 8.3 Conversation history (today the AI only receives the current message, so it can't resolve "add 2 more of those").
+  4. 8.4 Corrections by update ("no, eran 200 g" corrects the existing log).
+  5. 8.5 Reliable structured output (Groq native or LangChain, decided at that gate).
+  6. 8.6 Observability (usage logs or LangSmith).
+  7. 8.7 *Optional:* multi-step tools (past days, USDA lookup). No MCP.
 - The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
 - This phase can run in parallel with Phases 4–7 once Phase 2 is done, because it doesn't touch the apps.
 
@@ -178,7 +183,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 5. Chat | ✅ (antes del 2026-12-13) | ✅ 2026-12-14 | ✅ 2026-12-14 | #21 (texto), #22 (voz), #23 (escaneo) |
 | 6. Other screens | ✅ (antes del 2026-12-14) | ✅ 2026-12-14 | ✅ 2026-12-14 | #24 |
 | 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
-| 8. AI upgrade | ☐ | ☐ | ☐ | |
+| 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ☐ | ☐ | |
 | 9. Release | ☐ | ☐ | ☐ | |
 
 > Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.

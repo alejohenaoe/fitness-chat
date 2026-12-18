@@ -16,8 +16,10 @@ from rest_framework.response import Response
 from .models import ChatSession, ChatMessage
 from .serializers import ChatSessionSerializer, ChatMessageSerializer
 from .date_utils import resolve_event_date
+from .corrections import apply_changes
 from groq import RateLimitError
-from apps.ai.service import AIService
+from apps.ai.service import AIService, TRANSCRIPTION_MODEL
+from apps.ai.usage import record_usage
 from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
 from apps.nutrition.usda_service import USDAService
@@ -35,6 +37,38 @@ MET_VALUES = {
     "flexibility": {"low": 2, "moderate": 2.5, "high": 3, "very_high": 4},
     "other": {"low": 3, "moderate": 4, "high": 5, "very_high": 6},
 }
+
+# Mensajes de la conversación de hoy que se le envían a la IA (Fase 8.3).
+HISTORY_MESSAGES = 10
+# Registros de hoy (con su ID) que ve la IA para poder corregirlos o borrarlos (Fase 8.4).
+TODAY_LOGS_IN_CONTEXT = 20
+_NOT_FOUND_ONLY = "No encontré ese registro para modificarlo."
+_NOT_FOUND_NOTE = " (No encontré uno de los registros para modificarlo.)"
+
+
+def _already_logged_note(names) -> str:
+    """Aviso del servidor cuando la IA no duplicó algo que ya estaba registrado hoy."""
+    if len(names) == 1:
+        name = names[0]
+        return f"{name[:1].upper()}{name[1:]} ya estaba registrado hoy, así que no lo dupliqué. " \
+               f"Si fue otra porción, dime \"otro {name}\"."
+    listed = ", ".join(names[:-1]) + " y " + names[-1]
+    return f"{listed[:1].upper()}{listed[1:]} ya estaban registrados hoy, así que no los dupliqué. " \
+           "Si fue otra porción, dime \"otro\" y el alimento."
+
+
+def _day_range(day):
+    """Inicio y fin del día en Bogotá (el mismo rango que usa el contexto de la IA)."""
+    start = datetime.combine(day, time.min, tzinfo=ZoneInfo("America/Bogota"))
+    return start, start + timedelta(days=1)
+
+
+def _error_flag(usage) -> dict:
+    """Marca las respuestas que fallaron (límite de Groq o error) para dejarlas fuera del historial."""
+    if isinstance(usage, dict) and usage.get("status") in ("rate_limited", "error"):
+        return {"ai_error": True}
+    return {}
+
 
 def calculate_calories_burned(exercise_type, intensity, duration_minutes, weight_kg):
     met = MET_VALUES.get(exercise_type, MET_VALUES["other"]).get(intensity, 4)
@@ -111,10 +145,18 @@ class ChatMessageView(APIView):
         )
 
         daily_context = self._daily_context(user, today)
+        # Historial: los últimos mensajes de hoy (sin el actual), para entender "eso" o "2 más de esos".
+        history = list(
+            session.messages.exclude(id=user_message.id)
+            .order_by("-created_at")
+            .values("role", "content", "extracted_data")[:HISTORY_MESSAGES]
+        )[::-1]
         now = timezone.now()
-        result = AIService().process_user_message(
-            message_content, user.profile, daily_context, now, forced_mode
+        ai = AIService()
+        result = ai.process_user_message(
+            message_content, user.profile, daily_context, now, forced_mode, history=history
         )
+        record_usage(user, forced_mode, ai.last_usage)
         if forced_mode == "register" and result.get("extracted_foods"):
             for food in result["extracted_foods"]:
                 event_date = resolve_event_date(food.get("event_date"), now, user_tz)
@@ -171,6 +213,23 @@ class ChatMessageView(APIView):
                 )
                 saved_exercises.append(exercise)
 
+        changes = None
+        if forced_mode == "register" and any(
+            result.get(k) for k in ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises",
+                                    "already_logged")
+        ):
+            day_start, day_end = _day_range(today)
+            changes = apply_changes(user, result, day_start, day_end, user.profile.weight_kg,
+                                    calculate_calories_burned)
+            if changes["not_found"]:
+                # No confirmar algo que no pasó.
+                did_something = (changes["updated"] or changes["deleted"]
+                                 or result.get("extracted_foods") or result.get("extracted_exercises"))
+                result["message"] = (result.get("message", "") + _NOT_FOUND_NOTE).strip() if did_something \
+                    else _NOT_FOUND_ONLY
+            if changes["already_logged"]:
+                result["message"] = (result.get("message", "") + " " + _already_logged_note(changes["already_logged"])).strip()
+
         confirmed_type = result.get("message_type", "text")
         user_message.message_type = confirmed_type
         user_message.extracted_data = result
@@ -183,9 +242,13 @@ class ChatMessageView(APIView):
             source="confirmed",
         )
         assistant_extracted = {
-            "extracted_foods": result.get("extracted_foods", []),
-            "extracted_exercises": result.get("extracted_exercises", []),
+            # Los corregidos se agregan aquí, después de crear los nuevos: así no se duplican.
+            "extracted_foods": result.get("extracted_foods", []) + (changes["food_cards"] if changes else []),
+            "extracted_exercises": result.get("extracted_exercises", []) + (changes["exercise_cards"] if changes else []),
             "daily_analysis": result.get("daily_analysis", {}),
+            **_error_flag(ai.last_usage),
+            **({"updated": changes["updated"]} if changes and changes["updated"] else {}),
+            **({"deleted": changes["deleted"]} if changes and changes["deleted"] else {}),
         }
         assistant_message = ChatMessage.objects.create(
             session=session,
@@ -223,18 +286,18 @@ class ChatMessageView(APIView):
         })
 
     def _daily_context(self, user, day):
-        tz = ZoneInfo("America/Bogota")
-        start = datetime.combine(day, time.min, tzinfo=tz)
-        end = start + timedelta(days=1)
+        start, end = _day_range(day)
         meals = MealLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         exercises = ExerciseLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end)
         meals_list = list(
-            meals.order_by("-occurred_at").values("name", "meal_type", "calories")[:7]
+            meals.order_by("-occurred_at").values(
+                "id", "name", "meal_type", "calories", "quantity_grams"
+            )[:TODAY_LOGS_IN_CONTEXT]
         )
         exercises_list = list(
             exercises.order_by("-occurred_at").values(
-                "name", "duration_minutes", "calories_burned", "exercise_type", "intensity"
-            )[:3]
+                "id", "name", "duration_minutes", "calories_burned", "exercise_type", "intensity"
+            )[:TODAY_LOGS_IN_CONTEXT]
         )
         return {
             "calories_consumed": meals.aggregate(v=Sum("calories"))["v"] or 0,
@@ -268,12 +331,16 @@ class ChatTranscribeView(APIView):
         if not ext:
             return Response({"error": "Formato de audio no soportado"}, status=415)
 
+        # Whisper no se mide en tokens: solo se registra la solicitud y su resultado.
         try:
             text = AIService().transcribe_audio(f"nota.{ext}", audio.read())
         except RateLimitError:
+            record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "rate_limited"})
             return Response({"error": "Límite de transcripciones alcanzado"}, status=429)
         except Exception:
+            record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "error"})
             return Response({"error": "No se pudo transcribir el audio"}, status=502)
+        record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "ok"})
 
         if not text:
             return Response({"error": "No se escuchó nada"}, status=422)
@@ -314,10 +381,12 @@ class ChatScanView(APIView):
         img.convert("RGB").save(buf, format="JPEG", quality=80)
         image_data = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
-        result = AIService().process_image(
+        ai = AIService()
+        result = ai.process_image(
             image_bytes=image_bytes,
             current_time=now,
         )
+        record_usage(user, "scan", ai.last_usage)
         usda_svc = USDAService()
 
         enriched_foods = []
@@ -361,6 +430,7 @@ class ChatScanView(APIView):
             "extracted_foods": result.get("extracted_foods", []),
             "extracted_exercises": result.get("extracted_exercises", []),
             "daily_analysis": result.get("daily_analysis", {}),
+            **_error_flag(ai.last_usage),
         }
         assistant_message = ChatMessage.objects.create(
             session=session,

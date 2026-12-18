@@ -39,13 +39,13 @@ class MealDeleteTests(TestCase):
 
     def test_delete_removes_meal_from_db(self):
         meal = _make_meal(self.user)
-        resp = self.client.delete(f"/api/nutrition/meal/{meal.id}/")
+        resp = self.client.delete(f"/api/v1/nutrition/meal/{meal.id}/")
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(MealLog.objects.filter(id=meal.id).exists())
 
     def test_delete_returns_daily_update(self):
         meal = _make_meal(self.user)
-        resp = self.client.delete(f"/api/nutrition/meal/{meal.id}/")
+        resp = self.client.delete(f"/api/v1/nutrition/meal/{meal.id}/")
         data = resp.json()
         self.assertIn("daily_update", data)
         du = data["daily_update"]
@@ -56,26 +56,26 @@ class MealDeleteTests(TestCase):
         self.assertEqual(du["calories_consumed"], 0)
 
     def test_delete_not_found_returns_404(self):
-        resp = self.client.delete("/api/nutrition/meal/99999/")
+        resp = self.client.delete("/api/v1/nutrition/meal/99999/")
         self.assertEqual(resp.status_code, 404)
         self.assertIn("error", resp.json())
 
     def test_cannot_delete_other_users_meal(self):
         other = make_user(email="other@example.com")
         other_meal = _make_meal(other)
-        resp = self.client.delete(f"/api/nutrition/meal/{other_meal.id}/")
+        resp = self.client.delete(f"/api/v1/nutrition/meal/{other_meal.id}/")
         self.assertEqual(resp.status_code, 404)
         self.assertTrue(MealLog.objects.filter(id=other_meal.id).exists())
 
     def test_requires_auth(self):
         meal = _make_meal(self.user)
-        self.assertEqual(APIClient().delete(f"/api/nutrition/meal/{meal.id}/").status_code, 401)
+        self.assertEqual(APIClient().delete(f"/api/v1/nutrition/meal/{meal.id}/").status_code, 401)
 
     def test_daily_update_reflects_remaining_meals(self):
         # Con dos comidas, borrar una → las calorías bajan pero no llegan a 0
         _make_meal(self.user, calories=400)
         meal2 = _make_meal(self.user, calories=300)
-        resp = self.client.delete(f"/api/nutrition/meal/{meal2.id}/")
+        resp = self.client.delete(f"/api/v1/nutrition/meal/{meal2.id}/")
         self.assertEqual(resp.json()["daily_update"]["calories_consumed"], 400)
 
 
@@ -86,13 +86,13 @@ class ExerciseDeleteTests(TestCase):
 
     def test_delete_removes_exercise_from_db(self):
         log = _make_exercise(self.user)
-        resp = self.client.delete(f"/api/exercise/log/{log.id}/")
+        resp = self.client.delete(f"/api/v1/exercise/log/{log.id}/")
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(ExerciseLog.objects.filter(id=log.id).exists())
 
     def test_delete_returns_daily_update(self):
         log = _make_exercise(self.user)
-        resp = self.client.delete(f"/api/exercise/log/{log.id}/")
+        resp = self.client.delete(f"/api/v1/exercise/log/{log.id}/")
         data = resp.json()
         self.assertIn("daily_update", data)
         du = data["daily_update"]
@@ -102,17 +102,17 @@ class ExerciseDeleteTests(TestCase):
         self.assertEqual(du["calories_burned"], 0)
 
     def test_delete_not_found_returns_404(self):
-        resp = self.client.delete("/api/exercise/log/99999/")
+        resp = self.client.delete("/api/v1/exercise/log/99999/")
         self.assertEqual(resp.status_code, 404)
         self.assertIn("error", resp.json())
 
     def test_cannot_delete_other_users_exercise(self):
         other = make_user(email="other2@example.com")
         other_log = _make_exercise(other)
-        resp = self.client.delete(f"/api/exercise/log/{other_log.id}/")
+        resp = self.client.delete(f"/api/v1/exercise/log/{other_log.id}/")
         self.assertEqual(resp.status_code, 404)
         self.assertTrue(ExerciseLog.objects.filter(id=other_log.id).exists())
 
     def test_requires_auth(self):
         log = _make_exercise(self.user)
-        self.assertEqual(APIClient().delete(f"/api/exercise/log/{log.id}/").status_code, 401)
+        self.assertEqual(APIClient().delete(f"/api/v1/exercise/log/{log.id}/").status_code, 401)

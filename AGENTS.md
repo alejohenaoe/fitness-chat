@@ -73,6 +73,6 @@ El despliegue anterior en EC2 + CloudFront ya no se usa: el plan gratuito de AWS
 ### Notas
 
 - La clave de API es `GROQ_API_KEY`: en local va en `.env` y en producción en las variables del proyecto `fitnesschat-api` de Vercel.
-- Los modelos se configuran en `backend/apps/ai/service.py`: `_FALLBACK_MODELS` para texto, `process_image()` para visión y `TRANSCRIPTION_MODEL` para voz.
+- Los modelos se configuran en `backend/apps/ai/service.py`: `_FALLBACK_MODELS` para texto, `_VISION_MODEL` para visión (lo usa `process_image()`) y `TRANSCRIPTION_MODEL` para voz.
 - Si Groq depreca un modelo activo, actualizar primero en `service.py` y después en esta tabla.
 - El botón de cámara se deshabilita automáticamente mientras `isAiTyping` está activo.

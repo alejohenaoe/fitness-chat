@@ -6,3 +6,6 @@ DATABASES = {
         "NAME": ":memory:",
     }
 }
+
+# Sin la línea de consumo de la IA en la salida de las pruebas.
+LOGGING["loggers"]["apps.ai"]["level"] = "WARNING"  # noqa: F405

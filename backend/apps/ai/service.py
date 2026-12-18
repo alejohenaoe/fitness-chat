@@ -1,16 +1,21 @@
 import base64
 import json
+import logging
 import re
+import time
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from string import Template
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from groq import Groq, RateLimitError
 from django.conf import settings
 from PIL import Image
 
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
+
+logger = logging.getLogger(__name__)
 
 
 def _load_template(filename: str) -> Template:
@@ -44,6 +49,234 @@ _TRANSCRIPTION_PROMPT = (
     "kilocalorías, proteína, carbohidratos."
 )
 TRANSCRIPTION_MODEL = "whisper-large-v3-turbo"
+_VISION_MODEL = "qwen/qwen3.8-27b"
+
+# Nivel de razonamiento por modelo (Groq): gpt-oss acepta low/medium/high (por defecto medium);
+# qwen3.8 solo none/default. Registrar y responder no necesitan razonar mucho: ahorra tokens y tiempo.
+_REASONING_EFFORT = {
+    "openai/gpt-oss-120b": "low",
+    "openai/gpt-oss-20b": "low",
+    "qwen/qwen3.8-27b": "none",
+}
+
+# Registrar pide estimaciones consistentes; responder admite más variación en el texto.
+_TEMPERATURE = {"register": 0.3, "ask": 0.7}
+
+# La IA ya no genera daily_analysis (ningún cliente lo usa); el servidor lo rellena para no cambiar el formato.
+_DEFAULT_DAILY_ANALYSIS = {
+    "status": "on_track",
+    "short_message": "",
+    "recommendations": [],
+    "next_meal_suggestion": "",
+}
+
+
+def _default_daily_analysis() -> dict:
+    return {**_DEFAULT_DAILY_ANALYSIS, "recommendations": []}
+
+
+# Calorías frente a macros (4 kcal/g proteína y carbos, 9 kcal/g grasa). Por fibra y redondeo una
+# diferencia de ~10-15 % es normal; más de 25 % indica que la IA mezcló valores.
+_ENERGY_MISMATCH_RATIO = 0.25
+_ENERGY_CHECK_MIN_KCAL = 50
+
+# La IA da los valores por 100 g y el servidor los multiplica por la porción: así la cuenta no la
+# hace la IA (antes a veces ponía las calorías de la porción con los macros de 100 g).
+_PER_100G_FIELDS = (
+    ("calories_per_100g", "calories_estimated"),
+    ("protein_per_100g", "protein_g"),
+    ("carbs_per_100g", "carbs_g"),
+    ("fat_per_100g", "fat_g"),
+)
+_MAX_KCAL_PER_100G = 900  # grasa pura
+_MAX_MACROS_PER_100G = 100  # proteína + carbos + grasa no pueden pasar de 100 g por 100 g
+
+
+def _number(value):
+    """Número de la IA (acepta "150" como texto); None si no es un número."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _per_100g_values(food: dict):
+    """Los 4 valores por 100 g si son válidos; si falta alguno o es imposible, None."""
+    values = {src: _number(food.get(src)) for src, _ in _PER_100G_FIELDS}
+    if any(v is None or v < 0 for v in values.values()):
+        return None
+    macros = values["protein_per_100g"] + values["carbs_per_100g"] + values["fat_per_100g"]
+    if values["calories_per_100g"] > _MAX_KCAL_PER_100G or macros > _MAX_MACROS_PER_100G:
+        logger.warning("ai_impossible_per_100g %s", json.dumps(
+            {"food": food.get("name", ""), **values}, ensure_ascii=False))
+        return None
+    return values
+
+
+def _apply_per_100g(foods) -> None:
+    """Calcula calorías y macros de la porción a partir de los valores por 100 g.
+
+    Si faltan los gramos o los valores por 100 g (o son imposibles), deja los totales que
+    haya mandado la IA, como antes. El escaneo no manda valores por 100 g: no se recalcula.
+    """
+    for food in foods or []:
+        if not isinstance(food, dict):
+            continue
+        grams = _number(food.get("quantity_grams"))
+        values = _per_100g_values(food) if grams and grams > 0 else None
+        if values is None:
+            continue
+        for src, dst in _PER_100G_FIELDS:
+            food[dst] = round(values[src] * grams / 100, 1)
+
+
+def _check_energy_consistency(foods) -> None:
+    """Solo registra en el log los alimentos cuyas calorías no cuadran con sus macros; no cambia nada.
+
+    Usa los valores por 100 g si están (no dependen del tamaño de la porción); si no, los totales.
+    """
+    for food in foods or []:
+        if not isinstance(food, dict):
+            continue
+        values = _per_100g_values(food)
+        if values is not None:
+            kcal, p, c, f = (values[src] for src, _ in _PER_100G_FIELDS)
+        else:
+            kcal, p, c, f = (_number(food.get(dst)) or 0 for _, dst in _PER_100G_FIELDS)
+        from_macros = 4 * p + 4 * c + 9 * f
+        if max(kcal, from_macros) < _ENERGY_CHECK_MIN_KCAL:
+            continue
+        # Relativa al menor de los dos: el caso salmón/pollo (309 frente a 235 kcal) da 32 %.
+        diff = abs(kcal - from_macros) / max(min(kcal, from_macros), 1)
+        if diff > _ENERGY_MISMATCH_RATIO:
+            logger.warning("ai_energy_mismatch %s", json.dumps({
+                "food": food.get("name", ""), "grams": food.get("quantity_grams"),
+                "per_100g": values is not None, "kcal": round(kcal),
+                "kcal_from_macros": round(from_macros), "diff_pct": round(diff * 100),
+            }, ensure_ascii=False))
+
+
+# Correcciones y borrados de registros de hoy (Fase 8.4); los aplica apps/chat/corrections.py.
+_CHANGE_LISTS = ("updated_foods", "deleted_foods", "updated_exercises", "deleted_exercises", "already_logged")
+
+# Historial (Fase 8.3): cada mensaje se recorta; el resumen entre corchetes solo lo ve la IA.
+_HISTORY_MAX_CHARS = 300
+_INTERNAL_NOTE_RE = re.compile(r"\s*\[(?:registró|escaneó|corrigió|borró)[^\]]*\]", re.IGNORECASE)
+# Respuestas de error guardadas antes de existir la marca ai_error.
+_ERROR_REPLIES = (
+    "He alcanzado mi límite de consultas",
+    "Ocurrió un error al procesar tu mensaje",
+    "No pude leer la etiqueta",
+)
+
+
+def _short(text: str) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= _HISTORY_MAX_CHARS else text[:_HISTORY_MAX_CHARS - 1] + "…"
+
+
+def _registered_summary(data: dict) -> str:
+    parts = []
+    for f in data.get("extracted_foods") or []:
+        if isinstance(f, dict) and not f.get("corrected"):
+            grams = _number(f.get("quantity_grams"))
+            parts.append(f"{f.get('name', '')} {grams:.0f}g" if grams else f"{f.get('name', '')}")
+    for e in data.get("extracted_exercises") or []:
+        if isinstance(e, dict) and not e.get("corrected"):
+            minutes = _number(e.get("duration_minutes"))
+            parts.append(f"{e.get('name', '')} {minutes:.0f}min" if minutes else f"{e.get('name', '')}")
+    return ", ".join(p for p in parts if p.strip())
+
+
+def _format_history(history) -> str:
+    """Conversación de hoy en texto compacto. Sin errores, sin fotos, sin el mensaje actual."""
+    lines = []
+    for msg in history or []:
+        role = msg.get("role")
+        content = msg.get("content") or ""
+        data = msg.get("extracted_data") if isinstance(msg.get("extracted_data"), dict) else {}
+        if role == "assistant":
+            if data.get("ai_error") or content.startswith(_ERROR_REPLIES):
+                continue
+            line = f"- Asistente: {_short(content)}"
+            summary = _registered_summary(data)
+            if summary:
+                line += f" [registró: {summary}]"
+            if data.get("updated"):
+                line += f" [corrigió: {', '.join(map(str, data['updated']))}]"
+            if data.get("deleted"):
+                line += f" [borró: {', '.join(map(str, data['deleted']))}]"
+        elif role == "user":
+            if not content.strip() and data.get("image_data"):
+                line = "- Usuario: [escaneó una etiqueta]"
+            elif content.strip():
+                line = f"- Usuario: {_short(content)}"
+            else:
+                continue
+        else:
+            continue
+        lines.append(line)
+    return "\n".join(lines) or "(todavía no hay mensajes hoy)"
+
+
+def _normalize_result(parsed: dict, user_mode: str) -> dict:
+    """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato."""
+    if not isinstance(parsed, dict):
+        parsed = {"message": str(parsed)}
+    parsed.setdefault("message", "")
+    if isinstance(parsed["message"], str):
+        # La IA podría imitar el resumen interno del historial: el usuario nunca debe verlo.
+        parsed["message"] = _INTERNAL_NOTE_RE.sub("", parsed["message"]).strip()
+    parsed.setdefault("message_type", "text")
+    parsed.setdefault("extracted_foods", [])
+    parsed.setdefault("extracted_exercises", [])
+    if not isinstance(parsed.get("daily_analysis"), dict) or not parsed["daily_analysis"]:
+        parsed["daily_analysis"] = _default_daily_analysis()
+    for key in _CHANGE_LISTS:
+        if not isinstance(parsed.get(key), list):
+            parsed[key] = []
+    if user_mode == "ask":
+        # Preguntar nunca registra ni modifica: sin listas no se dibujan tarjetas en el chat.
+        parsed["extracted_foods"] = []
+        parsed["extracted_exercises"] = []
+        for key in _CHANGE_LISTS:
+            parsed[key] = []
+    else:
+        _apply_per_100g(parsed["extracted_foods"])
+        _check_energy_consistency(parsed["extracted_foods"])
+    return parsed
+
+
+def _to_user_time(current_time: datetime, profile) -> datetime:
+    """La vista pasa la hora en UTC; la IA debe ver la hora y la fecha del usuario (por defecto Bogotá)."""
+    if current_time.tzinfo is None:
+        return current_time
+    try:
+        tz = ZoneInfo(getattr(profile, "timezone", "") or "America/Bogota")
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("America/Bogota")
+    return current_time.astimezone(tz)
+
+
+def _format_meals(meals) -> str:
+    lines = []
+    for m in meals or []:
+        grams = m.get("quantity_grams")
+        grams_txt = f" {grams:.0f}g" if isinstance(grams, (int, float)) and grams else ""
+        log_id = f"#{m['id']} " if m.get("id") is not None else ""
+        lines.append(f"  - {log_id}{m.get('name', '')}{grams_txt} {float(m.get('calories') or 0):.0f}kcal ({m.get('meal_type', 'other')})")
+    return "\n".join(lines) or "  (ninguna)"
+
+
+def _format_exercises(exercises) -> str:
+    lines = [
+        f"  - {'#' + str(e['id']) + ' ' if e.get('id') is not None else ''}{e.get('name', '')} {e.get('duration_minutes', 0)}min {float(e.get('calories_burned') or 0):.0f}kcal"
+        f" ({e.get('exercise_type', 'other')}, {e.get('intensity', 'moderate')})"
+        for e in exercises or []
+    ]
+    return "\n".join(lines) or "  (ninguno)"
 
 # Frases que Whisper inventa cuando el audio es silencio o ruido (vienen de subtítulos de videos).
 _SILENCE_HALLUCINATIONS = {
@@ -52,6 +285,24 @@ _SILENCE_HALLUCINATIONS = {
     "subtítulos realizados por la comunidad de amaraorg", "subtítulos por la comunidad de amaraorg",
     "música", "aplausos", "",
 }
+
+
+def _usage_from_response(response) -> dict:
+    """Tokens que Groq reporta en la respuesta. Los campos que no vengan quedan en None."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return {}
+    data = usage.to_dict() if hasattr(usage, "to_dict") else usage.model_dump()
+    prompt_details = data.get("prompt_tokens_details") or {}
+    completion_details = data.get("completion_tokens_details") or {}
+    return {
+        "prompt_tokens": data.get("prompt_tokens"),
+        "completion_tokens": data.get("completion_tokens"),
+        "total_tokens": data.get("total_tokens"),
+        # Según el proveedor, el caché viene dentro de prompt_tokens_details o en el primer nivel.
+        "cached_tokens": prompt_details.get("cached_tokens", data.get("cached_tokens")),
+        "reasoning_tokens": completion_details.get("reasoning_tokens"),
+    }
 
 
 def _is_silence_hallucination(text: str) -> bool:
@@ -67,13 +318,16 @@ _FALLBACK_MODELS = [
 
 
 class AIService:
-    _system_tpl = _load_template("system_prompt.md")
+    _register_tpl = _load_template("register_prompt.md")
+    _ask_tpl = _load_template("ask_prompt.md")
     _summary_tpl = _load_template("daily_summary_prompt.md")
     _generic_tpl = _load_template("generic_prompt.md")
 
     def __init__(self):
         self.client = Groq(api_key=settings.GROQ_API_KEY)
         self.model = "openai/gpt-oss-120b"
+        # Consumo de la última llamada; la vista lo guarda en AIUsage (apps/ai/usage.py).
+        self.last_usage = None
 
     def transcribe_audio(self, filename: str, content: bytes) -> str:
         """Convierte una nota de voz en texto. Deja pasar RateLimitError para que la vista responda 429."""
@@ -110,13 +364,22 @@ class AIService:
         daily_context: dict,
         current_time: datetime,
         user_mode: str = "food",
+        history=None,
     ) -> dict:
         system_prompt = self._build_system_prompt(
-            user_profile, daily_context, current_time, user_mode
+            user_profile, daily_context, current_time, user_mode, history
         )
 
         last_error = None
+        response = None
+        used_model = ""
+        attempts = 0
+        started = time.monotonic()
+        temperature = _TEMPERATURE.get(user_mode, 0.3)
         for model in _FALLBACK_MODELS:
+            attempts += 1
+            used_model = model
+            extra = {"reasoning_effort": _REASONING_EFFORT[model]} if model in _REASONING_EFFORT else {}
             try:
                 response = self.client.chat.completions.create(
                     model=model,
@@ -125,7 +388,8 @@ class AIService:
                         {"role": "user", "content": user_message},
                     ],
                     max_tokens=2000,
-                    temperature=0.7,
+                    temperature=temperature,
+                    **({"extra_body": extra} if extra else {}),
                 )
                 raw = response.choices[0].message.content
                 last_error = None
@@ -137,7 +401,9 @@ class AIService:
                 last_error = e
                 break
 
+        status = "ok"
         if last_error:
+            status = "rate_limited" if isinstance(last_error, RateLimitError) else "error"
             if isinstance(last_error, RateLimitError):
                 retry_time = _format_retry_time(last_error)
                 if retry_time:
@@ -151,12 +417,7 @@ class AIService:
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track",
-                    "short_message": "",
-                    "recommendations": [],
-                    "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             })
 
         # Limpiar posibles bloques markdown que el modelo anada
@@ -172,19 +433,22 @@ class AIService:
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError:
+            status = "invalid_json"
             parsed = {
                 "message": raw,
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track",
-                    "short_message": "",
-                    "recommendations": [],
-                    "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             }
-        return parsed
+        self.last_usage = {
+            "model": used_model,
+            "status": status,
+            "attempts": attempts,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            **(_usage_from_response(response) if not last_error else {}),
+        }
+        return _normalize_result(parsed, user_mode)
 
     def process_image(self, image_bytes: bytes, current_time: datetime) -> dict:
         img = Image.open(BytesIO(image_bytes))
@@ -226,19 +490,16 @@ class AIService:
             '    "event_date": null\n'
             '  }],\n'
             '  "extracted_exercises": [],\n'
-            '  "message_type": "food_log",\n'
-            '  "daily_analysis": {\n'
-            '    "status": "on_track",\n'
-            '    "short_message": "",\n'
-            '    "recommendations": [],\n'
-            '    "next_meal_suggestion": ""\n'
-            '  }\n'
+            '  "message_type": "food_log"\n'
             '}'
         )
 
+        response = None
+        status = "ok"
+        started = time.monotonic()
         try:
             response = self.client.chat.completions.create(
-                model="qwen/qwen3.8-27b",
+                model=_VISION_MODEL,
                 messages=[
                     {
                         "role": "user",
@@ -258,15 +519,15 @@ class AIService:
                 extra_body={"reasoning_effort": "none"},
             )
             raw = response.choices[0].message.content
-        except Exception:
+        except Exception as exc:
+            response = None
+            status = "rate_limited" if isinstance(exc, RateLimitError) else "error"
             raw = json.dumps({
                 "message": "No pude leer la etiqueta. Intenta tomar una foto más clara.",
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track", "short_message": "", "recommendations": [], "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             })
 
         raw = raw.strip()
@@ -279,17 +540,24 @@ class AIService:
         raw = raw.strip()
 
         try:
-            return json.loads(raw)
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
-            return {
+            status = "invalid_json"
+            parsed = {
                 "message": raw,
                 "extracted_foods": [],
                 "extracted_exercises": [],
                 "message_type": "text",
-                "daily_analysis": {
-                    "status": "on_track", "short_message": "", "recommendations": [], "next_meal_suggestion": "",
-                },
+                "daily_analysis": _default_daily_analysis(),
             }
+        self.last_usage = {
+            "model": _VISION_MODEL,
+            "status": status,
+            "attempts": 1,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            **_usage_from_response(response),
+        }
+        return _normalize_result(parsed, "register")
 
     def generate_daily_summary(
         self, profile, daily_data: dict, current_time: datetime
@@ -330,8 +598,10 @@ class AIService:
             return "noche"
 
     def _build_system_prompt(
-        self, profile, daily_context: dict, current_time: datetime, user_mode: str = "food"
+        self, profile, daily_context: dict, current_time: datetime, user_mode: str = "food",
+        history=None,
     ) -> str:
+        current_time = _to_user_time(current_time, profile)
         hour = current_time.hour
         calories_consumed = daily_context.get("calories_consumed", 0)
         calories_burned = daily_context.get("calories_burned", 0)
@@ -352,7 +622,9 @@ class AIService:
             "athletic_performance": "rendimiento deportivo",
         }
 
-        return self._system_tpl.substitute(
+        # Una instrucción por modo; las variables que una plantilla no usa se ignoran.
+        template = self._ask_tpl if user_mode == "ask" else self._register_tpl
+        return template.substitute(
             first_name=getattr(profile.user, "first_name", "") or "el usuario",
             goal_label=goal_labels.get(profile.goal, profile.goal),
             calorie_target=calorie_target,
@@ -364,8 +636,8 @@ class AIService:
             net_calories=f"{net_calories:.0f}",
             remaining_calories=f"{remaining_calories:.0f}",
             progress_pct=progress_pct,
-            meals_logged=daily_context.get("meals_logged", []),
-            exercises_logged=daily_context.get("exercises_logged", []),
+            meals_logged=_format_meals(daily_context.get("meals_logged")),
+            exercises_logged=_format_exercises(daily_context.get("exercises_logged")),
             protein_target=profile.protein_target_g or "No definida",
             carbs_target=profile.carbs_target_g or "No definido",
             fat_target=profile.fat_target_g or "No definida",
@@ -373,5 +645,5 @@ class AIService:
             carbs_consumed=f"{daily_context.get('carbs_g', 0):.0f}",
             fat_consumed=f"{daily_context.get('fat_g', 0):.0f}",
             weight_kg=profile.weight_kg,
-            user_mode=user_mode,
+            history=_format_history(history),
         )
