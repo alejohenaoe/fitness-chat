@@ -1,5 +1,6 @@
 // Qué estado muestra Capi y qué dice. Funciones puras: sin pantalla ni store, para poder revisarlas.
-// Reglas: docs/capi.md y docs/phaseC-capi-analysis.md (D1, D3, D4).
+// Reglas: docs/capi.md y docs/phaseC-capi-analysis.md (D1, D3, D4, y la sección 11: gordito es la
+// forma del cuerpo, no un estado).
 import type { CapiState } from '../components/capi/frames';
 import type { DayHistory } from '../types';
 import { formatKcal } from './format';
@@ -21,11 +22,21 @@ export interface CapiInputs {
   overToday: boolean;
 }
 
-/** D3: con 3 días seguidos pasado de la meta, Capi sale gordito. */
+/** D3: con 3 días seguidos pasado de la meta, Capi está gordito. */
 export const GORDITO_DAYS = 3;
 
-/** D1: primero lo que está pasando ahora y después el ánimo del día. */
-export function capiMood(i: CapiInputs): CapiState {
+export interface CapiMood {
+  state: CapiState;
+  /** Gordito: la misma acción con el cuerpo gordo. */
+  gordo: boolean;
+}
+
+/** D1: primero lo que está pasando ahora y después el ánimo del día. Gordito no cambia el estado. */
+export function capiMood(i: CapiInputs): CapiMood {
+  return { state: moodState(i), gordo: i.daysOver >= GORDITO_DAYS };
+}
+
+function moodState(i: CapiInputs): CapiState {
   if (i.happy) return 'feliz';
   if (i.recording) return 'escucha';
   if (i.scanning) return 'escanea';
@@ -34,7 +45,6 @@ export function capiMood(i: CapiInputs): CapiState {
   if (i.greeting) return 'saluda';
   if (i.walking) return 'camina';
   if (i.asleep) return 'duerme';
-  if (i.daysOver >= GORDITO_DAYS) return 'gordito';
   if (i.overToday) return 'lleno';
   return 'quieto';
 }
@@ -66,6 +76,7 @@ export function daysOverGoal(days: DayHistory[]): number {
 }
 
 export interface BubbleContext {
+  gordo: boolean;
   transcribing: boolean;
   offline: boolean;
   /** Hoy no hay registros. */
@@ -95,9 +106,9 @@ export function capiBubble(state: CapiState, c: BubbleContext): string {
       return 'Zzz… Tócame para despertarme.';
     case 'lleno':
       return 'Uff… estoy lleno. Por hoy, no más comida, ¿sí?';
-    case 'gordito':
-      return 'Llevamos varios días pasados… ¿salimos a caminar?';
     default:
+      // Quieto: gordito invita a moverse; si no, según el día.
+      if (c.gordo) return 'Llevamos varios días pasados… ¿salimos a caminar?';
       return c.empty
         ? 'Cuéntame qué comiste hoy y yo llevo la cuenta.'
         : `Te quedan ${formatKcal(Math.max(0, c.remaining))} kcal hoy. Vamos bien.`;

@@ -1,6 +1,11 @@
-// Genera src/components/capi/pixels.ts a partir de los PNG de assets/capi (cuadros de frente, 8×).
-// Uso: node scripts/capi-pixels.mjs   (desde mobile/)
-// Cada cuadro queda como 40 filas de 37 letras; cada letra es un color de la paleta ('.' = transparente).
+// Genera src/components/capi/frames.ts y src/components/capi/pixels.ts desde assets/capi/manifest.json.
+// Uso (desde mobile/): node scripts/capi-pixels.mjs
+//
+// - frames.ts: los require() de los PNG de cada estado, para los dos cuerpos (normal y gordo), con su
+//   duración, ancho de cuadrícula y offsetX. Metro necesita cada require() escrito tal cual.
+// - pixels.ts: cada cuadro de frente como filas de letras (una por color, '.' = transparente) para
+//   dibujarlo en SVG cuando el PNG no llega al tamaño pedido (ver Capi.tsx).
+// Comprueba que cada PNG sea 8× exacto: cada píxel del dibujo debe ser un bloque de 8 × 8 de un color.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 
@@ -64,37 +69,164 @@ const letterOf = (k) => {
   return LETTERS[i];
 };
 
-const frames = {};
-let bad = 0;
-for (const [state, def] of Object.entries(manifest.states)) {
-  frames[state] = def.frames.map((rel) => {
-    const img = decodePng(`${ROOT}assets/capi/${rel}`);
-    if (img.w !== GW * S || img.h !== GH * S) throw new Error(`${rel}: ${img.w}×${img.h}`);
-    const rows = [];
-    for (let gy = 0; gy < GH; gy++) {
-      let row = '';
-      for (let gx = 0; gx < GW; gx++) {
-        const k = key(img.px(gx * S, gy * S));
-        // Comprobar que el bloque de 8×8 sea de un solo color (si no, el PNG no es 8× exacto).
-        for (let dy = 0; dy < S; dy++) for (let dx = 0; dx < S; dx++) {
-          if (key(img.px(gx * S + dx, gy * S + dy)) !== k) { bad++; dy = dx = S; }
-        }
-        row += letterOf(k);
+const errors = [];
+
+/** Lee un cuadro y lo pasa a filas de letras; comprueba tamaño y bloques de 8 × 8. */
+function readFrame(rel, gridW) {
+  const img = decodePng(`${ROOT}assets/capi/${rel}`);
+  if (img.w !== gridW * S || img.h !== GH * S) {
+    errors.push(`${rel}: mide ${img.w}×${img.h}, se esperaba ${gridW * S}×${GH * S}`);
+    return [];
+  }
+  let bad = 0;
+  const rows = [];
+  for (let gy = 0; gy < GH; gy++) {
+    let row = '';
+    for (let gx = 0; gx < gridW; gx++) {
+      const k = key(img.px(gx * S, gy * S));
+      for (let dy = 0; dy < S; dy++) for (let dx = 0; dx < S; dx++) {
+        if (key(img.px(gx * S + dx, gy * S + dy)) !== k) { bad++; dy = dx = S; }
       }
-      rows.push(row);
+      row += letterOf(k);
     }
-    return rows;
-  });
+    rows.push(row);
+  }
+  if (bad) errors.push(`${rel}: ${bad} bloques de 8 × 8 mezclan colores (no es 8× exacto)`);
+  return rows;
 }
 
-const body = `// GENERADO por scripts/capi-pixels.mjs desde assets/capi — no editar a mano.
-// Cuadros de frente de Capi (${GW} × ${GH}); cada letra es una clave de CAPI_PALETTE, '.' es transparente.
-import type { CapiState } from './frames';
+/** Ancho de cuadrícula y corrimiento (en píxeles del dibujo) de un estado. */
+function geometry(state, def) {
+  const width = def.frameSize ? def.frameSize[0] : GW * S;
+  const offset = def.offsetX ?? 0;
+  if (width % S || offset % S) errors.push(`${state}: frameSize/offsetX no son múltiplos de ${S}`);
+  return { gridW: width / S, offsetX: offset / S };
+}
+
+const BODIES = { normal: manifest.states, gordo: manifest.gordito.states };
+const stateNames = Object.keys(manifest.states);
+for (const s of Object.keys(manifest.gordito.states)) {
+  if (!stateNames.includes(s)) errors.push(`gordito.${s} no existe en states`);
+}
+for (const s of stateNames) {
+  if (!manifest.gordito.states[s]) errors.push(`falta gordito.${s}`);
+}
+
+const pixels = {};
+const anims = {};
+let frameCount = 0;
+for (const [body, states] of Object.entries(BODIES)) {
+  pixels[body] = {};
+  anims[body] = {};
+  for (const [state, def] of Object.entries(states)) {
+    const { gridW, offsetX } = geometry(`${body}.${state}`, def);
+    pixels[body][state] = def.frames.map((rel) => readFrame(rel, gridW));
+    anims[body][state] = { frames: def.frames, durationMs: def.duration_ms, gridW, offsetX };
+    frameCount += def.frames.length;
+  }
+}
+
+if (errors.length) {
+  console.error(`No se generó nada:\n- ${errors.join('\n- ')}`);
+  process.exit(1);
+}
+
+// ── frames.ts ──────────────────────────────────────────────────────────────
+const req = (rel) => `require('../../../assets/capi/${rel}')`;
+const animTs = (a, indent) => {
+  const i = ' '.repeat(indent);
+  return `{\n${i}  frames: [\n${a.frames.map((f) => `${i}    ${req(f)},`).join('\n')}\n${i}  ],\n${i}  durationMs: ${a.durationMs},\n${i}  gridW: ${a.gridW},\n${i}  offsetX: ${a.offsetX},\n${i}}`;
+};
+/** El corredor de perfil (hoja original, suavizada): cuadros, ciclo, cruce y rebote, por cuerpo. */
+function runnerOf(body, def, crossDefault) {
+  if (!def) { errors.push(`falta el corredor de ${body}`); return null; }
+  const sizes = def.frames.map((rel) => { const { w, h } = decodePng(`${ROOT}assets/capi/${rel}`); return `${w}×${h}`; });
+  if (new Set(sizes).size !== 1) errors.push(`corredor ${body}: los cuadros no miden lo mismo (${[...new Set(sizes)].join(', ')})`);
+  const [w, h] = sizes[0].split('×').map(Number);
+  // "bob": "Sube 4 px (en 268) cada medio ciclo" → 4 px de la hoja original.
+  const bob = def.bob ? Number(/(\d+)\s*px/.exec(def.bob)?.[1]) : 0;
+  if (Number.isNaN(bob)) errors.push(`corredor ${body}: no se entiende "bob": ${def.bob}`);
+  return { frames: def.frames, durationMs: def.duration_ms, crossMs: def.crossMs ?? crossDefault, bob, w, h };
+}
+// El corredor normal cruza en 1,8 s (manifest: "when"); el gordito trae su crossMs.
+const runners = { normal: runnerOf('normal', manifest.runner, 1800), gordo: runnerOf('gordo', manifest.gordito.runner, 1800) };
+if (errors.length) {
+  console.error(`No se generó nada:\n- ${errors.join('\n- ')}`);
+  process.exit(1);
+}
+const runnerTs = (r) => `{
+    frames: [
+${r.frames.map((f) => `      ${req(f)},`).join('\n')}
+    ],
+    durationMs: ${r.durationMs},
+    crossMs: ${r.crossMs},
+    bob: ${r.bob},
+    w: ${r.w},
+    h: ${r.h},
+  }`;
+const framesTs = `// GENERADO por scripts/capi-pixels.mjs desde assets/capi/manifest.json — no editar a mano.
+// Metro necesita cada require() escrito tal cual, por eso no se leen del manifest en tiempo de ejecución.
+import type { ImageSourcePropType } from 'react-native';
+
+/** Cuadrícula de la caja de Capi (de frente) y escala de los PNG. */
+export const CAPI_GRID = { w: ${GW}, h: ${GH}, pngScale: ${S} } as const;
+
+export type CapiState =
+${stateNames.map((s) => `  | '${s}'`).join('\n')};
+
+/** Forma del cuerpo: gordo si lleva varios días pasado de la meta (no es un estado). */
+export type CapiBody = 'normal' | 'gordo';
+
+export interface CapiAnimation {
+  frames: ImageSourcePropType[];
+  /** Duración de un ciclo completo; cada cuadro dura durationMs / frames.length. */
+  durationMs: number;
+  /** Ancho del cuadro en píxeles del dibujo (${GW}, o más si trae algo al lado, como las ondas). */
+  gridW: number;
+  /** Cuántos píxeles del dibujo se corre a la izquierda para que Capi quede en su caja. */
+  offsetX: number;
+}
+
+export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
+${Object.entries(anims)
+  .map(([body, states]) => `  ${body}: {\n${Object.entries(states).map(([s, a]) => `    ${s}: ${animTs(a, 4)},`).join('\n')}\n  },`)
+  .join('\n')}
+};
+
+export interface CapiRunnerAnimation {
+  frames: ImageSourcePropType[];
+  /** Duración de un ciclo de las patas. */
+  durationMs: number;
+  /** Cuánto tarda en cruzar la pantalla. */
+  crossMs: number;
+  /** Cuánto rebota cada medio ciclo, en píxeles de la hoja (0 = no rebota). */
+  bob: number;
+  /** Tamaño de la hoja en píxeles (suavizada, fuera de la cuadrícula de 37 × 40). */
+  w: number;
+  h: number;
+}
+
+/** De perfil, solo al correr: la hoja original y la versión gordita. */
+export const CAPI_RUNNER: Record<CapiBody, CapiRunnerAnimation> = {
+  normal: ${runnerTs(runners.normal)},
+  gordo: ${runnerTs(runners.gordo)},
+};
+`;
+
+// ── pixels.ts ──────────────────────────────────────────────────────────────
+const pixelsTs = `// GENERADO por scripts/capi-pixels.mjs desde assets/capi — no editar a mano.
+// Cada cuadro: ${GH} filas; cada letra es una clave de CAPI_PALETTE y '.' es transparente.
+import type { CapiBody, CapiState } from './frames';
 
 export const CAPI_PALETTE: Readonly<Record<string, string>> = ${JSON.stringify(Object.fromEntries(palette.map((c, i) => [LETTERS[i], c])))};
 
-export const CAPI_PIXELS: Record<CapiState, readonly (readonly string[])[]> = ${JSON.stringify(frames, null, 1)};
+export const CAPI_PIXELS: Record<CapiBody, Record<CapiState, readonly (readonly string[])[]>> = {
+${Object.entries(pixels)
+  .map(([body, states]) => `  ${body}: {\n${Object.entries(states).map(([s, frames]) => `    ${s}: [\n${frames.map((rows) => `      ${JSON.stringify(rows)},`).join('\n')}\n    ],`).join('\n')}\n  },`)
+  .join('\n')}
+};
 `;
-writeFileSync(`${ROOT}src/components/capi/pixels.ts`, body);
-console.log(`estados ${Object.keys(frames).length}, cuadros ${Object.values(frames).flat().length}, colores ${palette.length}, bloques no uniformes ${bad}`);
-console.log(palette.join(' '));
+
+writeFileSync(`${ROOT}src/components/capi/frames.ts`, framesTs);
+writeFileSync(`${ROOT}src/components/capi/pixels.ts`, pixelsTs);
+console.log(`cuerpos 2, estados ${stateNames.length}, cuadros ${frameCount}, colores ${palette.length}, todos 8× exactos`);

@@ -13,6 +13,7 @@ import { targetsOf } from '../../utils/targets';
 import { capiBubble, capiMood, daysOverGoal, isAsleep } from '../../utils/capiMood';
 import type { DayHistory } from '../../types';
 import { Capi } from './Capi';
+import { openCapiDevMenu } from './capiDevMenu';
 import { TAB_BAR_ROW } from '../../constants/layout';
 
 /** Ancho de Capi en la barra de pestañas (pedido; se ajusta a píxeles exactos, ver `capiSize`). */
@@ -51,6 +52,8 @@ export function CapiTabSlot() {
   const moments = useCapi((s) => s.moments);
   const lastTouch = useCapi((s) => s.lastTouch);
   const bubbleOpen = useCapi((s) => s.bubble !== null);
+  const devGordo = useCapi((s) => s.devGordo);
+  const devState = useCapi((s) => s.devState);
   const daysOver = useDaysOver(!!user);
   const [now, setNow] = useState(() => new Date());
 
@@ -71,7 +74,7 @@ export function CapiTabSlot() {
 
   const target = targetsOf(user?.profile).kcal;
   const remaining = target - progress.caloriesConsumed + progress.caloriesBurned;
-  const state = capiMood({
+  const mood = capiMood({
     happy: moments.feliz,
     recording,
     scanning,
@@ -84,7 +87,10 @@ export function CapiTabSlot() {
     daysOver,
     overToday: !todayLoading && !empty && remaining < 0,
   });
-  const text = capiBubble(state, { transcribing, offline: !online, empty, remaining });
+  // TEMPORAL (Fase C): el menú de prueba (mantener presionado, solo en desarrollo) puede forzar gordito o un estado.
+  const state = devState ?? mood.state;
+  const gordo = devGordo ?? mood.gordo;
+  const text = capiBubble(state, { gordo, transcribing, offline: !online, empty, remaining });
 
   const onPress = () => {
     const capi = useCapi.getState();
@@ -107,6 +113,7 @@ export function CapiTabSlot() {
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={__DEV__ ? openCapiDevMenu : undefined}
       accessibilityRole="button"
       accessibilityLabel={`Capi, tu compañero: ${text}`}
       accessibilityHint={state === 'duerme' ? 'Toca para despertarlo' : 'Toca para que te hable'}
@@ -114,7 +121,7 @@ export function CapiTabSlot() {
       style={{ minHeight: TAB_BAR_ROW }}
     >
       {/* key: cada estado empieza en su primer cuadro. */}
-      <Capi key={state} state={state} width={CAPI_W} />
+      <Capi key={`${state}-${gordo}`} state={state} gordo={gordo} width={CAPI_W} />
     </Pressable>
   );
 }

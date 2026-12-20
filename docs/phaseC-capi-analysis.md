@@ -178,3 +178,22 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **Regla de dibujo ajustada:** PNG si queda a un 10 % o menos del tamaño pedido; si no, SVG. Así los tamaños que en Android caen entre dos k del PNG no saltan. En el iPhone (3×): barra 49,3 pt (PNG), pensando 24,7 (PNG), centro 98,7 (PNG), comiendo 123,3 (SVG), celebración 135,7 (SVG).
 - **C.3:** el vuelo desde el estado vacío baja a la barra en vez de subir a la esquina.
 - **Vibración (D9):** se adelantó a C.2. Vibra y Capi se alegra solo con `foods_logged` / `exercises_logged`.
+
+## 11. Dibujos versión 2: gordito y escuchar con ondas (2026-12-18)
+
+- **Qué llegó:** `escucha-ondas/` (4 cuadros de 50 × 40) y `gordito/<estado>/` (42 cuadros, los 12 estados), descritos en `manifest-v2.json`. Todos son 8× exactos y no traen colores nuevos (siguen 23).
+- **Gordito deja de ser un estado:** es la forma del cuerpo. `capiMood()` devuelve `{ state, gordo }` con `gordo = daysOver >= 3`, y el estado sale por prioridad como siempre. Hay 12 estados (`CapiState` ya no tiene `gordito`) en dos cuerpos (`CapiBody`: `normal` / `gordo`).
+- **Decisiones (aprobadas):**
+  - **V1:** `jest-expo` para probar las funciones puras: `npm test` en `mobile/`, con las pruebas en `mobile/__tests__/*-test.ts`.
+  - **V2:** el script genera también `frames.ts`.
+  - **V3:** gordito feliz y gordito meta llevan los brillos.
+  - **V4:** gordito corriendo es más lento en las patas y al cruzar. Usa su propio corredor, `runner-gordito/` (`gordito.runner` en el manifest): ciclo de 960 ms, cruce de 2,9 s y rebote de 4 px de 268 cada medio ciclo. `<CapiRunner gordo>` ya lo dibuja; el cruce (`CAPI_RUNNER[body].crossMs`) lo usa C.3.
+  - **V5:** menú de prueba temporal: se mantiene presionado a Capi en la barra, solo en desarrollo (`capiDevMenu.ts`), y deja elegir «Gordito sí/no», «Siguiente estado» o «Todo automático». Al principio iba en el menú de desarrollo (`DevSettings.addMenuItem`), pero Expo Go no muestra ahí opciones propias. Se quita al cerrar la Fase C.
+- **Cuadros más anchos:** la caja sigue siendo de 37 × 40 píxeles del dibujo. El cuadro se pinta con su ancho real (`gridW`) corrido `offsetX` (13 píxeles del dibujo) a la izquierda, con `overflow: visible`. En la barra de pestañas, las ondas entran unos 7 pt en el espacio de Progreso, sin llegar a su texto.
+- **Saltos:**
+  - Normal: como en C.2 (2 → 5 → 2 de 40 en 1,2 s, el salto de la esquina de la maqueta). El manifest dice 8/16, que es el salto grande de la maqueta, y no se usa en la barra.
+  - Gordito feliz: 3 de 40 entre el 55 % y el 70 % de 1,9 s.
+  - Gordito meta: no salta.
+- **Archivos:** `manifest-v2.json` pasó a ser `manifest.json` (con `gordito.runner`); se borraron `gordito/gordito-1.png` y `gordito-2.png`. `pixels.ts` pesa ~144 KB (86 cuadros).
+- **Lo que falta:** comer, correr y las celebraciones (C.3) y «Capi está pensando…» (C.4) usarán `gordo` desde el principio.
+- **Velocidad (2026-12-19, probado en el teléfono):** a 1,6 veces más lento, gordito se veía mal. Ahora cada cuadro de gordito dura lo mismo que en el normal; se cambió `duration_ms` en `gordito.states` del manifest. Lleno gordito tiene 4 cuadros en vez de 6, así que su ciclo dura 1.000 ms en vez de 1.500. El corredor gordito (960 ms por ciclo, cruce de 2,9 s) y el salto de gordito feliz (1,9 s) se quedan más lentos que los del normal, a propósito (decidido el 2026-12-19).

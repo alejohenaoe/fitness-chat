@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { CapiState } from '../components/capi/frames';
 
 /** Momentos cortos de Capi y cuánto duran (maqueta). */
 export const CAPI_MOMENTS = {
@@ -31,6 +32,9 @@ interface CapiStore {
   lastTouch: number;
   /** Lo que dice Capi en su burbuja, o null si está cerrada. */
   bubble: string | null;
+  /** TEMPORAL (Fase C, solo desarrollo): forzar gordito o un estado desde el menú de desarrollo. */
+  devGordo: boolean | null;
+  devState: CapiState | null;
 
   setRecording: (on: boolean) => void;
   setTranscribing: (on: boolean) => void;
@@ -40,6 +44,7 @@ interface CapiStore {
   touch: () => void;
   showBubble: (text: string) => void;
   hideBubble: () => void;
+  setDev: (dev: { devGordo?: boolean | null; devState?: CapiState | null }) => void;
 }
 
 const timers: Partial<Record<CapiMoment | 'worried' | 'bubble', ReturnType<typeof setTimeout>>> = {};
@@ -56,6 +61,8 @@ export const useCapi = create<CapiStore>((set) => ({
   moments: { feliz: false, saluda: false, camina: false },
   lastTouch: Date.now(),
   bubble: null,
+  devGordo: null,
+  devState: null,
 
   setRecording: (recording) => set({ recording }),
   setTranscribing: (transcribing) => set({ transcribing }),
@@ -92,4 +99,5 @@ export const useCapi = create<CapiStore>((set) => ({
     clearTimeout(timers.bubble);
     set({ bubble: null });
   },
+  setDev: (dev) => set(dev),
 }));

@@ -38,6 +38,7 @@ npx expo start
 npx expo install <pkg>   # always instead of npm install
 npx tsc --noEmit
 npx expo lint
+npm test                 # jest-expo; tests in mobile/__tests__/*-test.ts (pure utils only)
 ```
 
 ### Docker (local full stack)

@@ -28,21 +28,22 @@ Si se cumplen varios a la vez, gana el de más arriba: primero lo que está pasa
 | 6 | Saludando | Al iniciar sesión o abrir la app con la sesión guardada (2,6 s en la barra) y en grande en la pantalla de entrada | Barra / Entrar | «¡Hola! Qué bueno verte.» |
 | 7 | Caminando | Al cambiar de pestaña y en pantallas de carga | Barra / centro | «Vamos para allá.» |
 | 8 | Durmiendo | 3 min sin tocar la pantalla, o de 22:00 a 6:00 tras 30 s sin tocar | Barra | «Zzz… Tócame para despertarme.» (al tocarlo se despierta y saluda) |
-| 9 | Gordito | 3 días seguidos pasado de la meta, contando desde ayer (los días sin registros cortan la cuenta) | Barra | «Llevamos varios días pasados… ¿salimos a caminar?» |
-| 10 | Lleno | Hoy ya pasó la meta | Barra | «Uff… estoy lleno. Por hoy, no más comida, ¿sí?» |
-| 11 | Quieto | Todo lo demás | Barra / estado vacío | Mensaje según el día (kcal que quedan, invitación a registrar) |
+| 9 | Lleno | Hoy ya pasó la meta | Barra | «Uff… estoy lleno. Por hoy, no más comida, ¿sí?» |
+| 10 | Quieto | Todo lo demás | Barra / estado vacío | Mensaje según el día (kcal que quedan, invitación a registrar) |
 
 ## Capi gordito (cambio del 2026-12-18)
 
 - Gordito **no es un estado**: es la forma del cuerpo. Si el usuario lleva varios días seguidos pasado de la meta, se elige el estado por la tabla de arriba, como siempre, y se usa su versión de `gordito/<estado>/`.
-- Cómo se ve: cuerpo y cabeza más anchos, párpados caídos, todo 1,6 veces más lento. Suda al caminar, al saludar, en feliz y con el trofeo. En feliz sube los brazos solo a media altura y apenas salta (3 de 40 px). Con el trofeo no salta. Come **pizza** en vez de manzana. Al correr usa los mismos cuadros de `runner/`, más despacio.
-- Burbuja de quieto cuando está gordito: «Llevamos varios días pasados… ¿salimos a caminar?».
+- Cómo se ve: cuerpo y cabeza más anchos, párpados caídos. Cada cuadro dura lo mismo que en el Capi normal (2026-12-19: 1,6 veces más lento se veía mal en el teléfono). Suda al caminar, al saludar, en feliz y con el trofeo. En feliz sube los brazos solo a media altura y apenas salta (3 de 40 px). Con el trofeo no salta. Come **pizza** en vez de manzana. Al correr usa `runner-gordito/`: tus cuadros con la panza más redonda y dos gotas de sudor, pasos 1,6 veces más lentos, un pequeño rebote y cruza la pantalla en 2,9 s en vez de 1,8 s.
+- Burbuja de quieto cuando está gordito: «Llevamos varios días pasados… ¿salimos a caminar?». Los demás estados dicen lo mismo que el normal.
+- Gordito feliz y gordito meta llevan los brillos verdes, como el normal (V3). Gordito corriendo (V4): en la app, `<CapiRunner gordo>` rebota 4 px de 268 cada medio ciclo y `CAPI_RUNNER.gordo.crossMs` (2,9 s) es lo que tarda en cruzar.
+- En la app: `capiMood()` devuelve `{ state, gordo }` y `<Capi gordo>` / `<CapiRunner gordo>` eligen el cuerpo.
 
 ## Escuchando (cambio del 2026-12-18)
 
 - Tres ondas tipo wifi que salen de la oreja izquierda, una por una, y dos notas musicales azules.
 - El cuadro es más ancho (50 × 40 en vez de 37 × 40): las ondas quedan a la izquierda. Hay que correr la imagen `offsetX` (104 px a 8×) a la izquierda para que Capi quede en el mismo lugar.
-- Los archivos nuevos están en `escucha-ondas/` y `gordito/<estado>/`, descritos en `manifest-v2.json`. El `manifest.json` original (versión 1) sigue igual para no romper `scripts/capi-pixels.mjs`, que hoy exige cuadros de 37 × 40. Para pasar a la versión 2, ese script tiene que aceptar cuadros más anchos y leer la sección `gordito`.
+- Los archivos están en `escucha-ondas/` y `gordito/escucha/`. Desde el 2026-12-18 `manifest.json` es la versión 2 (antes `manifest-v2.json`). `scripts/capi-pixels.mjs` acepta cuadros más anchos, lee la sección `gordito` y genera `frames.ts` y `pixels.ts`. En la app, la caja de Capi sigue siendo de 37 × 40 y las ondas sobresalen a la izquierda sin recortarse.
 
 ## Momentos especiales
 

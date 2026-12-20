@@ -4,7 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
-import { CAPI_GRID, CAPI_RUNNER, CAPI_STATES, type CapiState } from './frames';
+import { CAPI_GRID, CAPI_RUNNER, CAPI_STATES, type CapiBody, type CapiState } from './frames';
 import { CAPI_PALETTE, CAPI_PIXELS } from './pixels';
 
 /**
@@ -84,18 +84,19 @@ function framePaths(rows: readonly string[]): Paths {
   });
 }
 
-const pathCache = new Map<CapiState, Paths[]>();
-const pathsOf = (state: CapiState) => {
-  let p = pathCache.get(state);
+const pathCache = new Map<string, Paths[]>();
+const pathsOf = (body: CapiBody, state: CapiState) => {
+  const key = `${body}:${state}`;
+  let p = pathCache.get(key);
   if (!p) {
-    p = CAPI_PIXELS[state].map(framePaths);
-    pathCache.set(state, p);
+    p = CAPI_PIXELS[body][state].map(framePaths);
+    pathCache.set(key, p);
   }
   return p;
 };
 
-/** Estados que saltan y brillan (manifest: `jump` y `sparkles`). */
-const CELEBRATING: readonly CapiState[] = ['feliz', 'meta'];
+/** Estados que brillan al celebrar (manifest: `sparkles`); gordito también (V3). */
+const SPARKLING: readonly CapiState[] = ['feliz', 'meta'];
 const SPARKLE = '#9CC41F';
 /** Dónde van los dos brillos, en píxeles del dibujo (maqueta, esquina). */
 const SPARKLES = [
@@ -103,33 +104,58 @@ const SPARKLES = [
   { x: 35, y: 2 },
 ];
 
-/**
- * Salto por pasos (maqueta `jump1`): 0 → −2 → −5 → −2 → 0 píxeles del dibujo en 1,2 s.
- * `px` es un píxel del dibujo en puntos, para que el salto caiga en píxeles enteros.
- */
-function useJump(on: boolean, px: number) {
+/** Un salto por pasos: en cada fracción del periodo, a qué altura (píxeles del dibujo, hacia arriba). */
+interface JumpSpec {
+  periodMs: number;
+  steps: readonly { at: number; up: number }[];
+}
+
+/** Maqueta `jump1` (esquina): 0 → 2 → 5 → 2 → 0 en 1,2 s. */
+const JUMP_NORMAL: JumpSpec = {
+  periodMs: 1200,
+  steps: [
+    { at: 0.5, up: 2 },
+    { at: 0.62, up: 5 },
+    { at: 0.74, up: 2 },
+    { at: 0.86, up: 0 },
+  ],
+};
+/** Gordito feliz apenas salta: 3 de 40 entre el 55 % y el 70 % de 1,9 s (manifest). */
+const JUMP_GORDO: JumpSpec = {
+  periodMs: 1900,
+  steps: [
+    { at: 0.55, up: 3 },
+    { at: 0.7, up: 0 },
+  ],
+};
+
+/** Quién salta: feliz y meta; gordito solo en feliz (con el trofeo no salta). */
+function jumpOf(body: CapiBody, state: CapiState): JumpSpec | null {
+  if (body === 'gordo') return state === 'feliz' ? JUMP_GORDO : null;
+  return state === 'feliz' || state === 'meta' ? JUMP_NORMAL : null;
+}
+
+/** Salto por pasos; `px` es un píxel del dibujo en puntos, para que caiga en píxeles enteros. */
+function useJump(spec: JumpSpec | null, px: number) {
   const y = useSharedValue(0);
   useEffect(() => {
-    if (!on) {
+    if (!spec) {
       cancelAnimation(y);
       y.value = 0;
       return;
     }
-    const period = 1200;
     const step = (to: number, after: number) => withDelay(after, withTiming(to, { duration: 0 }));
-    y.value = withRepeat(
-      withSequence(
-        step(0, 0),
-        step(-2 * px, period * 0.5),
-        step(-5 * px, period * 0.12),
-        step(-2 * px, period * 0.12),
-        step(0, period * 0.12),
-        step(0, period * 0.14),
-      ),
-      -1,
-    );
+    let prev = 0;
+    const seq = spec.steps.map(({ at, up }) => {
+      const s = step(-up * px, (at - prev) * spec.periodMs);
+      prev = at;
+      return s;
+    });
+    // Mantener el último paso hasta completar el periodo.
+    seq.push(step(-spec.steps[spec.steps.length - 1].up * px, (1 - prev) * spec.periodMs));
+    y.value = withRepeat(withSequence(step(0, 0), ...seq), -1);
     return () => cancelAnimation(y);
-  }, [on, px, y]);
+  }, [spec, px, y]);
   return useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 }
 
@@ -145,8 +171,10 @@ function Sparkle({ x, y, px, visible }: { x: number; y: number; px: number; visi
 
 export interface CapiProps {
   state: CapiState;
-  /** Ancho deseado en puntos; se ajusta al múltiplo exacto más cercano (ver `capiSize`). */
+  /** Ancho deseado de la caja en puntos; se ajusta al múltiplo exacto más cercano (ver `capiSize`). */
   width: number;
+  /** Capi gordito: lleva varios días pasado de la meta (otra forma del cuerpo, 1,6 veces más lento). */
+  gordo?: boolean;
   /** Mostrar solo el primer cuadro y no saltar. */
   paused?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -154,28 +182,34 @@ export interface CapiProps {
 
 /**
  * Capi de frente. Es decorativo: quien lo use pone la etiqueta para el lector de pantalla.
+ * La caja mide siempre 37 × 40 píxeles del dibujo; si el cuadro es más ancho (escuchar, con las
+ * ondas), se dibuja corrido `offsetX` a la izquierda y sobresale de la caja sin recortarse.
  * Con «reducir movimiento» no salta (los cuadros y los brillos sí cambian: no se mueven por la pantalla).
  */
-export function Capi({ state, width, paused = false, style }: CapiProps) {
-  const anim = CAPI_STATES[state];
+export function Capi({ state, width, gordo = false, paused = false, style }: CapiProps) {
+  const body: CapiBody = gordo ? 'gordo' : 'normal';
+  const anim = CAPI_STATES[body][state];
   const frame = useFrame(anim.frames.length, anim.durationMs, paused);
   const size = capiSize(width);
   const px = size.k / PixelRatio.get();
-  const celebrating = CELEBRATING.includes(state);
+  const drawW = anim.gridW * px;
+  const sparkling = SPARKLING.includes(state);
   const reduceMotion = useReducedMotion();
-  const blink = useFrame(celebrating ? 2 : 1, 800, paused);
-  const jump = useJump(celebrating && !paused && !reduceMotion, px);
-  const paths = useMemo(() => (size.renderer === 'svg' ? pathsOf(state) : null), [size.renderer, state]);
+  const blink = useFrame(sparkling ? 2 : 1, 800, paused);
+  const jump = useJump(paused || reduceMotion ? null : jumpOf(body, state), px);
+  const paths = useMemo(() => (size.renderer === 'svg' ? pathsOf(body, state) : null), [size.renderer, body, state]);
 
   return (
     <View
-      style={[{ width: size.width, height: size.height }, style]}
+      style={[{ width: size.width, height: size.height, overflow: 'visible' }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View style={[{ width: size.width, height: size.height }, jump]}>
+      <Animated.View
+        style={[{ position: 'absolute', top: 0, left: -anim.offsetX * px, width: drawW, height: size.height }, jump]}
+      >
         {paths ? (
-          <Svg width={size.width} height={size.height} viewBox={`0 0 ${CAPI_GRID.w} ${CAPI_GRID.h}`}>
+          <Svg width={drawW} height={size.height} viewBox={`0 0 ${anim.gridW} ${CAPI_GRID.h}`}>
             {paths[frame].map((p) => (
               <Path key={p.fill} d={p.d} fill={p.fill} fillOpacity={p.opacity} />
             ))}
@@ -189,36 +223,74 @@ export function Capi({ state, width, paused = false, style }: CapiProps) {
               fadeDuration={0}
               resizeMethod="scale"
               resizeMode="stretch"
-              style={{ position: 'absolute', width: size.width, height: size.height, opacity: i === frame ? 1 : 0 }}
+              style={{ position: 'absolute', width: drawW, height: size.height, opacity: i === frame ? 1 : 0 }}
             />
           ))
         )}
       </Animated.View>
-      {celebrating &&
+      {sparkling &&
         SPARKLES.map((sp, i) => <Sparkle key={i} x={sp.x} y={sp.y} px={px} visible={blink === i} />)}
     </View>
   );
 }
 
-/** Capi de perfil corriendo (hoja original, solo PNG). */
-export function CapiRunner({ height, paused = false, style }: { height: number; paused?: boolean; style?: StyleProp<ViewStyle> }) {
-  const frame = useFrame(CAPI_RUNNER.frames.length, CAPI_RUNNER.durationMs, paused);
-  const width = PixelRatio.roundToNearestPixel((height * CAPI_RUNNER.w) / CAPI_RUNNER.h);
+/** Rebote del corredor: sube `up` puntos la primera mitad de cada medio ciclo (gordito). */
+function useBob(up: number, cycleMs: number, on: boolean) {
+  const y = useSharedValue(0);
+  useEffect(() => {
+    if (!on || up === 0) {
+      cancelAnimation(y);
+      y.value = 0;
+      return;
+    }
+    const quarter = cycleMs / 4;
+    y.value = withRepeat(
+      withSequence(withTiming(-up, { duration: 0 }), withDelay(quarter, withTiming(0, { duration: 0 })), withDelay(quarter, withTiming(0, { duration: 0 }))),
+      -1,
+    );
+    return () => cancelAnimation(y);
+  }, [up, cycleMs, on, y]);
+  return useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+}
+
+/**
+ * Capi de perfil corriendo (hoja original, solo PNG). Gordito usa `runner-gordito/`: ciclo más
+ * lento y un rebote de 4 px de la hoja cada medio ciclo. Cuánto tarda en cruzar la pantalla está
+ * en `CAPI_RUNNER[body].crossMs` (lo usa la animación de C.3).
+ */
+export function CapiRunner({
+  height,
+  gordo = false,
+  paused = false,
+  style,
+}: {
+  height: number;
+  gordo?: boolean;
+  paused?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const runner = CAPI_RUNNER[gordo ? 'gordo' : 'normal'];
+  const frame = useFrame(runner.frames.length, runner.durationMs, paused);
+  const reduceMotion = useReducedMotion();
+  const width = PixelRatio.roundToNearestPixel((height * runner.w) / runner.h);
+  const bob = useBob(PixelRatio.roundToNearestPixel((height * runner.bob) / runner.h), runner.durationMs, !paused && !reduceMotion);
   return (
     <View
       style={[{ width, height }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {CAPI_RUNNER.frames.map((src, i) => (
-        <Image
-          key={i}
-          source={src}
-          fadeDuration={0}
-          resizeMode="stretch"
-          style={{ position: 'absolute', width, height, opacity: i === frame ? 1 : 0 }}
-        />
-      ))}
+      <Animated.View style={[{ width, height }, bob]}>
+        {runner.frames.map((src, i) => (
+          <Image
+            key={`${gordo}-${i}`}
+            source={src}
+            fadeDuration={0}
+            resizeMode="stretch"
+            style={{ position: 'absolute', width, height, opacity: i === frame ? 1 : 0 }}
+          />
+        ))}
+      </Animated.View>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "pixelGrid": [
     37,
     40
@@ -9,7 +9,7 @@
     296,
     320
   ],
-  "note": "Pixel art: escalar siempre en múltiplos enteros y sin suavizado. Cada estado es un ciclo; los cuadros duran duration_ms/len(frames).",
+  "note": "Pixel art: escalar siempre en múltiplos enteros y sin suavizado. Cada estado es un ciclo; los cuadros duran duration_ms/len(frames). Versión 2: escuchar con ondas (cuadro más ancho, ver offsetX) y Capi gordito en todas las acciones (sección «gordito»). scripts/capi-pixels.mjs genera src/components/capi/frames.ts y pixels.ts desde este archivo.",
   "states": {
     "quieto": {
       "frames": [
@@ -59,15 +59,6 @@
       "loop": true,
       "when": "Te pasaste de la meta de hoy."
     },
-    "gordito": {
-      "frames": [
-        "gordito/gordito-1.png",
-        "gordito/gordito-2.png"
-      ],
-      "duration_ms": 1900,
-      "loop": true,
-      "when": "Llevas varios días pasado de la meta."
-    },
     "saluda": {
       "frames": [
         "saluda/saluda-1.png",
@@ -81,14 +72,20 @@
     },
     "escucha": {
       "frames": [
-        "escucha/escucha-1.png",
-        "escucha/escucha-2.png",
-        "escucha/escucha-3.png",
-        "escucha/escucha-4.png"
+        "escucha-ondas/escucha-1.png",
+        "escucha-ondas/escucha-2.png",
+        "escucha-ondas/escucha-3.png",
+        "escucha-ondas/escucha-4.png"
       ],
       "duration_ms": 1600,
       "loop": true,
-      "when": "Mientras grabas una nota de voz."
+      "when": "Mientras grabas una nota de voz. Tres ondas tipo wifi y dos notas musicales.",
+      "frameSize": [
+        400,
+        320
+      ],
+      "offsetX": 104,
+      "note": "Este cuadro es más ancho: las ondas quedan a la izquierda. Coloca la imagen corrida offsetX px a la izquierda para que Capi quede en el mismo lugar que en los demás estados."
     },
     "escanea": {
       "frames": [
@@ -188,5 +185,160 @@
       "note": "Opción 1: oscuro con saludo. Imagen fija = primer cuadro de saluda; la pantalla animada idéntica arranca cuando la app carga."
     },
     "favicon": "brand/favicon.png"
+  },
+  "gordito": {
+    "rule": "Gordito es la forma del cuerpo, no un estado. Si el usuario lleva varios días pasado de la meta, se elige el estado por prioridad como siempre y se usa su versión de gordito/. Cada cuadro dura lo mismo que en el Capi normal (decidido el 2026-12-19 probando en el teléfono; antes iba 1,6 veces más lento). Al correr usa runner-gordito/ (1,6 veces más lento y cruza la pantalla más despacio).",
+    "states": {
+      "quieto": {
+        "frames": [
+          "gordito/quieto/quieto-1.png",
+          "gordito/quieto/quieto-2.png"
+        ],
+        "duration_ms": 1300,
+        "loop": true,
+        "note": "Brazos a los lados, ojos cansados."
+      },
+      "camina": {
+        "frames": [
+          "gordito/camina/camina-1.png",
+          "gordito/camina/camina-2.png",
+          "gordito/camina/camina-3.png",
+          "gordito/camina/camina-4.png"
+        ],
+        "duration_ms": 700,
+        "loop": true,
+        "note": "Se bambolea de lado a lado y suda."
+      },
+      "feliz": {
+        "frames": [
+          "gordito/feliz/feliz-1.png",
+          "gordito/feliz/feliz-2.png"
+        ],
+        "duration_ms": 600,
+        "loop": true,
+        "note": "Brazos a media altura; salto de solo 3 px (en 40).",
+        "jump": {
+          "keyframes": "0%→0, 55%→-3px, 70%→0 (en una vista de 40 px de alto; escalar)",
+          "period_ms": 1900,
+          "steps": true
+        }
+      },
+      "lleno": {
+        "frames": [
+          "gordito/lleno/lleno-1.png",
+          "gordito/lleno/lleno-2.png",
+          "gordito/lleno/lleno-3.png",
+          "gordito/lleno/lleno-4.png"
+        ],
+        "duration_ms": 1000,
+        "loop": true,
+        "note": "Se soba la panza y niega despacio."
+      },
+      "saluda": {
+        "frames": [
+          "gordito/saluda/saluda-1.png",
+          "gordito/saluda/saluda-2.png",
+          "gordito/saluda/saluda-3.png",
+          "gordito/saluda/saluda-4.png"
+        ],
+        "duration_ms": 1000,
+        "loop": true,
+        "note": "Mano más baja y sudor."
+      },
+      "escucha": {
+        "frames": [
+          "gordito/escucha/escucha-1.png",
+          "gordito/escucha/escucha-2.png",
+          "gordito/escucha/escucha-3.png",
+          "gordito/escucha/escucha-4.png"
+        ],
+        "duration_ms": 1600,
+        "loop": true,
+        "note": "Igual que el normal, más lento y con párpados caídos.",
+        "frameSize": [
+          400,
+          320
+        ],
+        "offsetX": 104
+      },
+      "escanea": {
+        "frames": [
+          "gordito/escanea/escanea-1.png",
+          "gordito/escanea/escanea-2.png",
+          "gordito/escanea/escanea-3.png",
+          "gordito/escanea/escanea-4.png"
+        ],
+        "duration_ms": 2400,
+        "loop": true,
+        "note": "Lupa, más lento."
+      },
+      "piensa": {
+        "frames": [
+          "gordito/piensa/piensa-1.png",
+          "gordito/piensa/piensa-2.png",
+          "gordito/piensa/piensa-3.png",
+          "gordito/piensa/piensa-4.png"
+        ],
+        "duration_ms": 2000,
+        "loop": true,
+        "note": "Pata en la barbilla, más lento."
+      },
+      "come": {
+        "frames": [
+          "gordito/come/come-1.png",
+          "gordito/come/come-2.png",
+          "gordito/come/come-3.png",
+          "gordito/come/come-4.png"
+        ],
+        "duration_ms": 1800,
+        "loop": true,
+        "note": "Pedazo de pizza en vez de manzana."
+      },
+      "duerme": {
+        "frames": [
+          "gordito/duerme/duerme-1.png",
+          "gordito/duerme/duerme-2.png",
+          "gordito/duerme/duerme-3.png",
+          "gordito/duerme/duerme-4.png"
+        ],
+        "duration_ms": 3200,
+        "loop": true,
+        "note": "Respira más hondo."
+      },
+      "preocupa": {
+        "frames": [
+          "gordito/preocupa/preocupa-1.png",
+          "gordito/preocupa/preocupa-2.png",
+          "gordito/preocupa/preocupa-3.png",
+          "gordito/preocupa/preocupa-4.png"
+        ],
+        "duration_ms": 1200,
+        "loop": true,
+        "note": "Frota las manitos despacio."
+      },
+      "meta": {
+        "frames": [
+          "gordito/meta/meta-1.png",
+          "gordito/meta/meta-2.png"
+        ],
+        "duration_ms": 600,
+        "loop": true,
+        "note": "Sostiene el trofeo sin saltar y suda."
+      }
+    },
+    "runner": {
+      "frames": [
+        "runner-gordito/runner-1.png",
+        "runner-gordito/runner-2.png",
+        "runner-gordito/runner-3.png",
+        "runner-gordito/runner-4.png",
+        "runner-gordito/runner-5.png",
+        "runner-gordito/runner-6.png"
+      ],
+      "duration_ms": 960,
+      "crossMs": 2900,
+      "bob": "Sube 4 px (en 268) cada medio ciclo",
+      "note": "Tus cuadros con la panza más redonda y dos gotas de sudor."
+    }
   }
 }
