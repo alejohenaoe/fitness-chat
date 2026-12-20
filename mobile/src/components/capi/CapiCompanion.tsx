@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import api from '../../services/api';
 import { useOnline } from '../../services/network';
 import { useAppStore } from '../../stores/useAppStore';
-import { useCapi } from '../../stores/useCapi';
+import { selectGordo, useCapi } from '../../stores/useCapi';
 import { useToast } from '../../stores/useToast';
 import { useColors } from '../../context/ThemeContext';
 import { targetsOf } from '../../utils/targets';
@@ -21,8 +21,12 @@ const CAPI_W = 46;
 /** Cada cuánto se revisa si Capi ya se durmió. */
 const SLEEP_CHECK_MS = 5000;
 
-/** Días pasados de la meta (D3). Se pide una vez por día; sin conexión espera sola. */
-function useDaysOver(enabled: boolean) {
+/**
+ * Días pasados de la meta (D3), guardados en useCapi para la barra, los momentos y Capi grande.
+ * Se pide una vez por día; sin conexión espera sola. Va en app/(tabs)/_layout.tsx, que no se
+ * desmonta con el teclado.
+ */
+export function useSyncDaysOver(enabled: boolean) {
   const today = format(new Date(), 'yyyy-MM-dd');
   const { data } = useQuery({
     queryKey: ['capi-days-over', today],
@@ -31,7 +35,9 @@ function useDaysOver(enabled: boolean) {
     enabled,
     staleTime: 30 * 60_000,
   });
-  return data ?? 0;
+  useEffect(() => {
+    if (data != null) useCapi.getState().setDaysOver(data);
+  }, [data]);
 }
 
 /**
@@ -52,9 +58,11 @@ export function CapiTabSlot() {
   const moments = useCapi((s) => s.moments);
   const lastTouch = useCapi((s) => s.lastTouch);
   const bubbleOpen = useCapi((s) => s.bubble !== null);
-  const devGordo = useCapi((s) => s.devGordo);
   const devState = useCapi((s) => s.devState);
-  const daysOver = useDaysOver(!!user);
+  const daysOver = useCapi((s) => s.daysOver);
+  const gordoNow = useCapi(selectGordo);
+  // Mientras Capi come o corre, o está grande en el centro de Hoy, su hueco queda vacío.
+  const away = useCapi((s) => s.lead !== null || s.stageShown);
   const [now, setNow] = useState(() => new Date());
 
   // Revisar cada pocos segundos si ya se durmió; al volver a la app cuenta como un toque.
@@ -89,7 +97,7 @@ export function CapiTabSlot() {
   });
   // TEMPORAL (Fase C): el menú de prueba (mantener presionado, solo en desarrollo) puede forzar gordito o un estado.
   const state = devState ?? mood.state;
-  const gordo = devGordo ?? mood.gordo;
+  const gordo = gordoNow;
   const text = capiBubble(state, { gordo, transcribing, offline: !online, empty, remaining });
 
   const onPress = () => {
@@ -121,7 +129,7 @@ export function CapiTabSlot() {
       style={{ minHeight: TAB_BAR_ROW }}
     >
       {/* key: cada estado empieza en su primer cuadro. */}
-      <Capi key={`${state}-${gordo}`} state={state} gordo={gordo} width={CAPI_W} />
+      {away ? null : <Capi key={`${state}-${gordo}`} state={state} gordo={gordo} width={CAPI_W} />}
     </Pressable>
   );
 }

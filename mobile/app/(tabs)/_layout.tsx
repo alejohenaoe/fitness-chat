@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { useSegments } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { TabBar } from '../../src/components/TabBar';
-import { CapiBubble } from '../../src/components/capi/CapiCompanion';
+import { CapiBubble, useSyncDaysOver } from '../../src/components/capi/CapiCompanion';
+import { CapiLeadAndCelebration } from '../../src/components/capi/CapiMoments';
 import { useCapi } from '../../src/stores/useCapi';
 import { useAppStore } from '../../src/stores/useAppStore';
 
@@ -17,6 +18,9 @@ export default function TabsLayout() {
     greetedFor.current = userId;
     useCapi.getState().play('saluda');
   }, [userId]);
+
+  // Gordito (D3): días pasados de la meta, para la barra, los momentos y Capi grande.
+  useSyncDaysOver(userId != null);
 
   // Capi camina al cambiar de pestaña (no al abrir la app).
   const tab = (useSegments() as string[])[1];
@@ -36,6 +40,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="perfil" options={{ title: 'Perfil' }} />
       </Tabs>
       <CapiBubble />
+      {/* Comer, correr y la celebración grande, encima de todo (también de la barra). */}
+      <CapiLeadAndCelebration />
     </View>
   );
 }

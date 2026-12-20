@@ -3,10 +3,38 @@
 // (DevSettings.addMenuItem no sirve: Expo Go no muestra opciones propias en su menú.)
 import { Alert } from 'react-native';
 import { showToast } from '../../stores/useToast';
-import { useCapi } from '../../stores/useCapi';
-import { CAPI_STATES, type CapiState } from './frames';
+import { selectGordo, useCapi } from '../../stores/useCapi';
+import { celebrationFor, type CelebrationInput } from '../../utils/capiCelebration';
+import { CAPI_RUNNER, CAPI_STATES, type CapiState } from './frames';
 
 const STATES = Object.keys(CAPI_STATES.normal) as CapiState[];
+
+/** Momentos de ejemplo (meta 2.000 kcal), sin llamar a la IA ni crear registros. */
+const SAMPLE: CelebrationInput = {
+  foodsNew: 1, exercisesNew: 0, before: { consumed: 1200, burned: 0 }, after: { consumed: 1700, burned: 0 },
+  target: 2000, hadRowsToday: true, metaShownToday: false,
+};
+const MOMENTS: Record<string, Partial<CelebrationInput>> = {
+  'Comida (píldora)': {},
+  'Ejercicio (grande)': { foodsNew: 0, exercisesNew: 1, after: { consumed: 1200, burned: 170 } },
+  'Meta (trofeo)': { after: { consumed: 1900, burned: 0 } },
+};
+
+function playMoment(name: string) {
+  const capi = useCapi.getState();
+  capi.play('feliz');
+  capi.celebrate(celebrationFor({ ...SAMPLE, ...MOMENTS[name] }), CAPI_RUNNER[selectGordo(capi) ? 'gordo' : 'normal'].crossMs);
+}
+
+function openMomentsMenu() {
+  // Android admite como mucho 3 botones en una alerta.
+  Alert.alert(
+    'Momentos de Capi',
+    'Ejemplos con una meta de 2.000 kcal. No crean registros.',
+    Object.keys(MOMENTS).map((name) => ({ text: name, onPress: () => playMoment(name) })),
+    { cancelable: true },
+  );
+}
 
 export function openCapiDevMenu() {
   if (!__DEV__) return;
@@ -33,14 +61,8 @@ export function openCapiDevMenu() {
           showToast(`Capi: ${next ?? 'automático'}`);
         },
       },
-      {
-        text: 'Todo automático',
-        style: 'cancel',
-        onPress: () => {
-          useCapi.getState().setDev({ devGordo: null, devState: null });
-          showToast('Capi: automático');
-        },
-      },
+      // Gordito y estado vuelven solos a «automático» al terminar su ciclo.
+      { text: 'Momentos…', onPress: openMomentsMenu },
     ],
     { cancelable: true },
   );

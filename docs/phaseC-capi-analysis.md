@@ -197,3 +197,28 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **Archivos:** `manifest-v2.json` pasó a ser `manifest.json` (con `gordito.runner`); se borraron `gordito/gordito-1.png` y `gordito-2.png`. `pixels.ts` pesa ~144 KB (86 cuadros).
 - **Lo que falta:** comer, correr y las celebraciones (C.3) y «Capi está pensando…» (C.4) usarán `gordo` desde el principio.
 - **Velocidad (2026-12-19, probado en el teléfono):** a 1,6 veces más lento, gordito se veía mal. Ahora cada cuadro de gordito dura lo mismo que en el normal; se cambió `duration_ms` en `gordito.states` del manifest. Lleno gordito tiene 4 cuadros en vez de 6, así que su ciclo dura 1.000 ms en vez de 1.500. El corredor gordito (960 ms por ciclo, cruce de 2,9 s) y el salto de gordito feliz (1,9 s) se quedan más lentos que los del normal, a propósito (decidido el 2026-12-19).
+
+## 12. C.3 (2026-12-19): comer, correr, celebraciones y Capi grande sin datos
+
+- **Reglas** (`src/utils/capiCelebration.ts`, función pura con 10 pruebas):
+  - Solo cuentan los registros nuevos (H1).
+  - Si los totales de hoy no cambian, no hay celebración (H2, D5).
+  - Comida y ejercicio juntos: gana el ejercicio (D8).
+  - Pasarse de la meta con este registro: Capi come y no hay celebración (D6).
+  - Trofeo solo al entrar en la franja de 150 kcal, una vez al día (D7).
+  - Celebración grande: primer registro del día, ejercicio o trofeo. Las demás van en la píldora.
+  - Duraciones de la maqueta: comer 1,8 s; grande 3,8 s (2,6 s si es ejercicio); píldora 2,8 s; salida 0,5 s.
+- **Dónde va cada cosa:**
+  - Comer, correr y la celebración grande van en `app/(tabs)/_layout.tsx`, encima de todo, también de la barra (`CapiLeadAndCelebration`).
+  - La píldora va justo encima del campo del chat (`CapiPill`, en `hoy.tsx`).
+  - Capi grande sin datos va al 30 % del alto de Hoy (`CapiStage`). Reemplaza el texto que había.
+  - Mientras Capi come, corre o está grande en el centro, su hueco en la barra queda vacío.
+- **Diferencias con la maqueta, a propósito:**
+  - El fondo de la celebración grande es el velo de cada modo (`colors.scrim`), como en la maqueta: claro y translúcido en modo claro, oscuro en modo oscuro. `capi.md` decía «fondo oscuro».
+  - Capi vuela a la barra al enviar el **primer mensaje** del día, cuando desaparece Capi grande, como en la maqueta (`capi.md` decía «en el primer registro»). Si el teclado está abierto, se desvanece en vez de volar, porque la barra no se ve.
+  - D6: la maqueta no hace nada al pasarse de la meta. Aquí Capi come y luego queda lleno.
+  - D7: la maqueta saca el trofeo cada vez que quedas a 150 kcal o menos. Aquí solo al entrar en la franja.
+  - La celebración grande cierra el teclado, porque en iPhone la taparía.
+- **Gordito:** come pizza, corre con `runner-gordito/` (cruza en 2,9 s) y celebra como gordito (feliz con un salto pequeño; con el trofeo no salta).
+- **Reducir movimiento:** sin confeti, sin vuelo (se desvanece) y Capi corriendo queda quieto en el centro. Los cuadros siguen cambiando.
+- **Menú de prueba (temporal):** al mantener presionado a Capi aparece «Momentos…», con comida (píldora), ejercicio (grande) y meta (trofeo). No llama a la IA ni crea registros.

@@ -17,6 +17,7 @@ import { Skeleton, SkeletonBlock } from '../../src/components/Skeleton';
 import { useOnline } from '../../src/services/network';
 import { useAndroidBack } from '../../src/hooks/useAndroidBack';
 import { showToast } from '../../src/stores/useToast';
+import { CapiPill, CapiStage } from '../../src/components/capi/CapiMoments';
 
 export default function HoyScreen() {
   const { sendMessage, sendScan, messages, isTyping } = useChat();
@@ -83,18 +84,6 @@ export default function HoyScreen() {
             </Skeleton>
           )}
 
-          {/* Empty state */}
-          {messages.length === 0 && !todayLoading && (
-            <View className="items-center py-6 px-4">
-              <Text className="text-center text-ink-2 max-w-[30ch] leading-[1.5]">
-                Cuéntame qué comiste o qué ejercicio hiciste, escribiendo o con el micrófono.
-              </Text>
-              <Text className="mt-2 text-center text-[13px] text-muted max-w-[32ch] leading-[1.5]">
-                Por ejemplo: «Almorcé pechuga de pollo a la plancha con quinoa y vegetales salteados».
-              </Text>
-            </View>
-          )}
-
           {/* Messages */}
           {messages.map((m, i) => (
             <View key={m.id ?? `tmp-${i}`} className="mb-3.5">
@@ -115,6 +104,8 @@ export default function HoyScreen() {
 
         {/* Input */}
         <View className="border-t border-line bg-paper px-2.5 pb-2 pt-2">
+          {/* Celebración pequeña de Capi, justo encima del campo. */}
+          <CapiPill />
           <ChatInput
             onSend={(value) => sendMessage(value, inputMode)}
             onScan={sendScan}
@@ -124,6 +115,8 @@ export default function HoyScreen() {
           />
         </View>
       </KeyboardAvoidingView>
+      {/* Sin datos: Capi grande en el centro con la invitación; con el primer mensaje baja a la barra. */}
+      <CapiStage empty={messages.length === 0 && !todayLoading} />
     </SafeAreaView>
   );
 }
