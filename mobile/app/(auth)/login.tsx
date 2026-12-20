@@ -8,6 +8,7 @@ import { useAppStore } from '../../src/stores/useAppStore';
 import api from '../../src/services/api';
 import { useColors } from '../../src/context/ThemeContext';
 import { requestErrorMessage } from '../../src/utils/errors';
+import { Capi } from '../../src/components/capi/Capi';
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -49,12 +50,20 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Logo */}
-        <View className="items-center mb-10">
+        <View className="items-center mb-4">
           <Text className="font-num-bold text-5xl text-ink tracking-tight">F</Text>
           <Text className="font-sans-semibold text-xl text-ink mt-1">FitnessChat</Text>
         </View>
 
-        <Text className="font-sans-bold text-2xl text-ink mb-6">Entrar</Text>
+        {/* Capi saludando en grande, con brillos (maqueta, Fase C.4). */}
+        <View className="items-center justify-end mb-4" style={{ height: 150 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Capi state="saluda" width={115.6} sparkles />
+        </View>
+
+        <Text className="font-sans-bold text-2xl text-ink mb-1.5">Entrar</Text>
+        <Text className="font-sans text-[15px] text-ink-2 mb-6">
+          Cuéntale al chat lo que comes y entrenas. Capi y el chat llevan la cuenta.
+        </Text>
 
         {error ? (
           <View className="bg-danger-soft rounded-lg px-4 py-3 mb-4">

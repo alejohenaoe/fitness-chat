@@ -222,3 +222,15 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **Gordito:** come pizza, corre con `runner-gordito/` (cruza en 2,9 s) y celebra como gordito (feliz con un salto pequeño; con el trofeo no salta).
 - **Reducir movimiento:** sin confeti, sin vuelo (se desvanece) y Capi corriendo queda quieto en el centro. Los cuadros siguen cambiando.
 - **Menú de prueba (temporal):** al mantener presionado a Capi aparece «Momentos…», con comida (píldora), ejercicio (grande) y meta (trofeo). No llama a la IA ni crea registros.
+
+## 13. C.4 (2026-12-19): pensando, entrar y cargas
+
+- **«Capi está pensando…»:** `TypingIndicator` cambia los tres puntos por Capi pensando (25,4 pt; gordito si toca) y el texto. Se ve también con el teclado abierto, cuando la barra no se ve.
+- **Entrar:** Capi saludando de 115,6 pt con brillos (`<Capi sparkles>`), entre el logo y «Entrar», más la frase de la maqueta «Cuéntale al chat lo que comes y entrenas. Capi y el chat llevan la cuenta.». Siempre va normal: sin sesión no se sabe si va gordito.
+- **Cargas:** en Progreso, Diario y el detalle de un día, `CapiLoading` (Capi caminando y «Cargando tu progreso…», «Cargando tu diario…» o «Cargando el día…») reemplaza los bloques grises, como en la maqueta.
+  - Solo aparece si la carga tarda más de 300 ms, para que no parpadee.
+  - Mientras se ve, el hueco de la barra queda vacío.
+  - Siguen con bloques grises la conversación de Hoy y el chat dentro del detalle de un día, porque son partes de la pantalla y no la pantalla entera.
+- **Fuera de C.4:**
+  - La maqueta pone a Capi también en Crear cuenta, quieto, con «¡Hola! Soy Capi. Te acompaño en esto.». No estaba en el alcance de C.4.
+  - La pantalla de inicio animada es de C.5.

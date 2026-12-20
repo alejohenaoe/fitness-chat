@@ -17,7 +17,7 @@ import { B, EmptyNote, Kpi, Ledger, MacroRows, ScreenTitle, SectionTitle } from 
 import type { DayHistory, ExerciseLog, PeriodSummary } from '../../src/types';
 import { useColors, useTheme } from '../../src/context/ThemeContext';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
-import { Skeleton, SkeletonBlock } from '../../src/components/Skeleton';
+import { CapiLoading } from '../../src/components/capi/CapiMoments';
 
 const PERIODS = [
   { key: 'hoy', label: 'Hoy' },
@@ -232,13 +232,7 @@ function PeriodView({ days }: { days: 7 | 30 }) {
       {custom && !range ? (
         <EmptyNote>Elige la fecha de inicio y la de fin.</EmptyNote>
       ) : isPending ? (
-        <Skeleton>
-          <SkeletonBlock height={14} width="45%" radius={8} />
-          <SkeletonBlock height={52} width="55%" />
-          <SkeletonBlock height={160} radius={14} />
-          <SkeletonBlock height={14} width="80%" radius={8} />
-          <SkeletonBlock height={14} width="65%" radius={8} />
-        </Skeleton>
+        <CapiLoading text="Cargando tu progreso…" />
       ) : isError ? (
         <EmptyNote>No se pudo cargar el progreso. Revisa tu conexión e intenta de nuevo.</EmptyNote>
       ) : (

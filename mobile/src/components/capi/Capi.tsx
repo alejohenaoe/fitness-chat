@@ -177,6 +177,8 @@ export interface CapiProps {
   gordo?: boolean;
   /** Mostrar solo el primer cuadro y no saltar. */
   paused?: boolean;
+  /** Brillos verdes aunque el estado no celebre (p. ej. el saludo de la pantalla de entrada). */
+  sparkles?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -186,14 +188,14 @@ export interface CapiProps {
  * ondas), se dibuja corrido `offsetX` a la izquierda y sobresale de la caja sin recortarse.
  * Con «reducir movimiento» no salta (los cuadros y los brillos sí cambian: no se mueven por la pantalla).
  */
-export function Capi({ state, width, gordo = false, paused = false, style }: CapiProps) {
+export function Capi({ state, width, gordo = false, paused = false, sparkles, style }: CapiProps) {
   const body: CapiBody = gordo ? 'gordo' : 'normal';
   const anim = CAPI_STATES[body][state];
   const frame = useFrame(anim.frames.length, anim.durationMs, paused);
   const size = capiSize(width);
   const px = size.k / PixelRatio.get();
   const drawW = anim.gridW * px;
-  const sparkling = SPARKLING.includes(state);
+  const sparkling = sparkles ?? SPARKLING.includes(state);
   const reduceMotion = useReducedMotion();
   const blink = useFrame(sparkling ? 2 : 1, 800, paused);
   const jump = useJump(paused || reduceMotion ? null : jumpOf(body, state), px);

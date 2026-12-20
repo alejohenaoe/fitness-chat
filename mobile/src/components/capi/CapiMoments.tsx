@@ -357,3 +357,52 @@ export function CapiStage({ empty }: { empty: boolean }) {
     </View>
   );
 }
+
+// ── Pantallas de carga ─────────────────────────────────────────────────────
+
+/** Espera antes de mostrar a Capi cargando: si los datos llegan antes, no aparece ni parpadea. */
+const LOADING_DELAY_MS = 300;
+
+/**
+ * Capi caminando mientras carga Progreso, Diario o un día (maqueta: reemplaza a los bloques grises).
+ * Mientras se ve, el hueco de la barra queda vacío para que no haya dos Capis.
+ */
+export function CapiLoading({ text }: { text: string }) {
+  const colors = useColors();
+  const gordo = useCapi(selectGordo);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(true), LOADING_DELAY_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Solo quien puso el aviso lo quita (otra pantalla puede tener a su propio Capi en el centro).
+  const owns = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      useCapi.getState().setStageShown(visible);
+      owns.current = visible;
+      return () => {
+        if (owns.current) useCapi.getState().setStageShown(false);
+        owns.current = false;
+      };
+    }, [visible]),
+  );
+
+  // Al desmontarse (llegaron los datos), Capi vuelve a la barra.
+  useEffect(
+    () => () => {
+      if (owns.current) useCapi.getState().setStageShown(false);
+    },
+    [],
+  );
+
+  if (!visible) return null;
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={text} style={{ alignItems: 'center', gap: 10, paddingTop: 48 }}>
+      <Capi state="camina" gordo={gordo} width={STAGE_W} />
+      <Text style={{ fontSize: 15, color: colors.ink2, fontFamily: 'Barlow_400Regular' }}>{text}</Text>
+    </View>
+  );
+}

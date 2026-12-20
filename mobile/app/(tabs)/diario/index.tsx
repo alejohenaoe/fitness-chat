@@ -13,7 +13,7 @@ import { monthName, relativeDay, shortWeekday, todayIso } from '../../../src/uti
 import type { DayHistory } from '../../../src/types';
 import { useColors } from '../../../src/context/ThemeContext';
 import { OfflineBanner } from '../../../src/components/OfflineBanner';
-import { Skeleton, SkeletonBlock } from '../../../src/components/Skeleton';
+import { CapiLoading } from '../../../src/components/capi/CapiMoments';
 
 const PAGE = 30;
 
@@ -68,9 +68,7 @@ export default function DiarioScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pullRefresh} tintColor={colors.muted} />}
       >
         {isPending ? (
-          <Skeleton gap={18}>
-            {[0, 1, 2, 3].map((i) => <SkeletonBlock key={i} height={44} />)}
-          </Skeleton>
+          <CapiLoading text="Cargando tu diario…" />
         ) : isError ? (
           <EmptyNote>No se pudo cargar el diario. Revisa tu conexión e intenta de nuevo.</EmptyNote>
         ) : lastWithData < 0 ? (

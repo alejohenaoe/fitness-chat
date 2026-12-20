@@ -17,6 +17,7 @@ import type { ChatSession, DayHistory, ExerciseLog, MealLog } from '../../../src
 import { useColors } from '../../../src/context/ThemeContext';
 import { OfflineBanner } from '../../../src/components/OfflineBanner';
 import { Skeleton, SkeletonBlock } from '../../../src/components/Skeleton';
+import { CapiLoading } from '../../../src/components/capi/CapiMoments';
 
 /** Un día del Diario: resumen, macros y su conversación (solo lectura). */
 export default function DiaDetalle() {
@@ -94,10 +95,7 @@ export default function DiaDetalle() {
         </Text>
 
         {day.isPending ? (
-          <Skeleton>
-            <SkeletonBlock height={52} width="55%" />
-            <SkeletonBlock height={90} radius={14} />
-          </Skeleton>
+          <CapiLoading text="Cargando el día…" />
         ) : day.isError || !d ? (
           <EmptyNote>No se pudo cargar este día. Revisa tu conexión e intenta de nuevo.</EmptyNote>
         ) : (
