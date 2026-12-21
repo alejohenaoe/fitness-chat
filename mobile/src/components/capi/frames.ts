@@ -433,3 +433,12 @@ export const CAPI_RUNNER: Record<CapiBody, CapiRunnerAnimation> = {
     h: 268,
   },
 };
+
+/** Capi sentado sobre el campo de escritura con la meta cumplida (manifest: peek). */
+export const CAPI_PEEK = {
+  state: 'enmeta' as CapiState,
+  text: "Meta de hoy cumplida. Si comes algo más, que sea liviano.",
+  bubbleMs: 5000,
+  enterMs: 550,
+  exitMs: 400,
+} as const;

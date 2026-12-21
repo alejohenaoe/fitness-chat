@@ -197,6 +197,11 @@ if (errors.length) {
   console.error(`No se generó nada:\n- ${errors.join('\n- ')}`);
   process.exit(1);
 }
+const peek = manifest.peek;
+if (!peek || !stateNames.includes(peek.state)) {
+  console.error('No se generó nada:\n- falta peek o su estado no existe');
+  process.exit(1);
+}
 const runnerTs = (r) => `{
     frames: [
 ${r.frames.map((f) => `      ${req(f)},`).join('\n')}
@@ -273,6 +278,15 @@ export const CAPI_RUNNER: Record<CapiBody, CapiRunnerAnimation> = {
   normal: ${runnerTs(runners.normal)},
   gordo: ${runnerTs(runners.gordo)},
 };
+
+/** Capi sentado sobre el campo de escritura con la meta cumplida (manifest: peek). */
+export const CAPI_PEEK = {
+  state: '${peek.state}' as CapiState,
+  text: ${JSON.stringify(peek.text)},
+  bubbleMs: ${peek.bubbleMs},
+  enterMs: ${peek.enterMs},
+  exitMs: ${peek.exitMs},
+} as const;
 `;
 
 // ── pixels.ts ──────────────────────────────────────────────────────────────

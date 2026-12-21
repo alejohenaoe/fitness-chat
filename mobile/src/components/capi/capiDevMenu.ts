@@ -4,6 +4,7 @@
 import { Alert } from 'react-native';
 import { showToast } from '../../stores/useToast';
 import { selectGordo, useCapi } from '../../stores/useCapi';
+import { useCapiPrefs } from '../../stores/useCapiPrefs';
 import { celebrationFor, type CelebrationInput } from '../../utils/capiCelebration';
 import { CAPI_RUNNER, CAPI_STATES, type CapiState } from './frames';
 
@@ -20,9 +21,18 @@ const MOMENTS: Record<string, Partial<CelebrationInput>> = {
   'Ejercicio (grande)': { foodsNew: 0, exercisesNew: 1, after: { consumed: 1200, burned: 170 } },
   'Anotar (meta cumplida)': { before: { consumed: 1900, burned: 0 }, after: { consumed: 2000, burned: 0 } },
 };
-const NAMES = Object.keys(MOMENTS);
+/** Simula la meta cumplida y deja que el aviso sobre el campo vuelva a salir hoy. */
+const PEEK_TEST = 'Aviso del campo';
+const NAMES = [...Object.keys(MOMENTS), PEEK_TEST];
+
+function testPeek() {
+  useCapi.getState().setDev({ devMeta: true });
+  useCapiPrefs.setState({ peekShownOn: null, remindAtMeta: true });
+  showToast('Escribe algo en Registrar para ver a Capi sobre el campo');
+}
 
 function playMoment(name: string) {
+  if (name === PEEK_TEST) return testPeek();
   const capi = useCapi.getState();
   capi.play('feliz');
   capi.celebrate(celebrationFor({ ...SAMPLE, ...MOMENTS[name] }), CAPI_RUNNER[selectGordo(capi) ? 'gordo' : 'normal'].crossMs);

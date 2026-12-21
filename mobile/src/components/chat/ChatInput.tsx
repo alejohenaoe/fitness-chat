@@ -13,6 +13,9 @@ import { useAndroidBack } from '../../hooks/useAndroidBack';
 import { ON_VOLT } from '../../theme/colors';
 import { PLACEHOLDERS } from './constants';
 import { useCapi } from '../../stores/useCapi';
+import { selectCanPeek, useCapiPrefs } from '../../stores/useCapiPrefs';
+import { useMetaToday } from '../../hooks/useMetaToday';
+import { CapiPeek } from '../capi/CapiPeek';
 
 const MODES: { key: InputMode; label: string }[] = [
   { key: 'register', label: 'Registrar' },
@@ -84,6 +87,11 @@ export function ChatInput({
   const [reviewing, setReviewing] = useState(false);
   const [scanError, setScanError] = useState<ScanError | null>(null);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  // TEMPORAL (Fase C): el menú de prueba puede simular la meta cumplida.
+  const realMeta = useMetaToday().metaToday;
+  const devMeta = useCapi((s) => s.devMeta);
+  const metaToday = realMeta || devMeta;
+  const canPeek = useCapiPrefs(selectCanPeek);
 
   const transcribe = async (uri: string) => {
     setTranscribing(true);
@@ -118,9 +126,15 @@ export function ChatInput({
     () => () => {
       useCapi.getState().setRecording(false);
       useCapi.getState().setTranscribing(false);
+      useCapi.getState().hidePeek();
     },
     [],
   );
+
+  // Capi sobre el campo (V1): se baja al enviar o borrar el texto, y si se cambia a Preguntar.
+  useEffect(() => {
+    if (!value.trim() || mode !== 'register') useCapi.getState().hidePeek();
+  }, [value, mode]);
 
   // Android: atrás mientras se graba cancela la nota de voz (como la ✕).
   useAndroidBack(() => {
@@ -334,6 +348,7 @@ export function ChatInput({
         className="flex-row items-center gap-1.5 rounded-[24px] border border-line bg-card"
         style={{ paddingHorizontal: 5, paddingVertical: 5 }}
       >
+        <CapiPeek />
         {onScan && (
           <Pressable
             onPress={openScanSheet}
@@ -364,6 +379,11 @@ export function ChatInput({
             multiline
             value={value}
             onChangeText={(t) => {
+              // Al escribir la primera letra en Registrar con la meta cumplida, una vez al día (V1).
+              if (!value.trim() && t.trim() && mode === 'register' && metaToday && canPeek) {
+                useCapiPrefs.getState().markPeekShown();
+                useCapi.getState().showPeek();
+              }
               setValue(t);
               // Escribir también cuenta para que Capi no se duerma.
               useCapi.getState().touch();

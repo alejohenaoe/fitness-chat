@@ -7,6 +7,7 @@ import { CapiBubble, useSyncDaysOver } from '../../src/components/capi/CapiCompa
 import { CapiLeadAndCelebration } from '../../src/components/capi/CapiMoments';
 import { useCapi } from '../../src/stores/useCapi';
 import { useAppStore } from '../../src/stores/useAppStore';
+import { useCapiPrefs } from '../../src/stores/useCapiPrefs';
 
 export default function TabsLayout() {
   // D11: Capi saluda la primera vez que ve una sesión (al entrar, al registrarse o al abrir la app
@@ -21,6 +22,11 @@ export default function TabsLayout() {
 
   // Gordito (D3): días pasados de la meta, para la barra, los momentos y Capi grande.
   useSyncDaysOver(userId != null);
+
+  // Preferencias de Capi guardadas en el teléfono (el aviso sobre el campo de escritura).
+  useEffect(() => {
+    useCapiPrefs.getState().load();
+  }, []);
 
   // Capi camina al cambiar de pestaña (no al abrir la app).
   const tab = (useSegments() as string[])[1];

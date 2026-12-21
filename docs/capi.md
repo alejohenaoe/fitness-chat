@@ -14,7 +14,7 @@ Capi es un capibara en pixel art con una banda volt en la cabeza. Acompaña al u
 
 ## Estados y cuándo salen
 
-«Barra» es el hueco de Capi en el centro de la barra de pestañas, entre Progreso y Diario (decidido el 2026-12-18 en C.2: se veía poco en la esquina de arriba). Al tocarlo, la burbuja sale centrada encima de la barra durante 3,2 s.
+«Barra» es el hueco de Capi en el centro de la barra de pestañas, entre Progreso y Diario (decidido el 2026-12-18 en C.2: se veía poco en la esquina de arriba). Al tocarlo, la burbuja sale centrada encima de la barra durante 5 s (eran 3,2 s; se alargó el 2026-12-21). Lo que dice Capi (su burbuja, el aviso sobre el campo y «Anotado…») va en los colores del modo contrario al de la app, para que resalte.
 
 Si se cumplen varios a la vez, gana el de más arriba. Desde la V1 (2026-12-21), durmiendo va primero; después, lo que está pasando ahora y el ánimo del día (`priority` en `v1/manifest.json`; antes, D1 de `docs/phaseC-capi-analysis.md`).
 
@@ -84,7 +84,7 @@ La V1 es la referencia oficial de Capi. Está en el tablero «Capi V1 · bloquea
 - **Meta cumplida** (celebración grande de 5 s al quedar a 150 kcal o menos de la meta): recibe el trofeo, lo sube a su derecha y lo levanta (presentación, 0,9 s); luego salta, alza el otro puño y el trofeo brilla (ciclo de 1,2 s). Gordito: sin saltar y sudando.
 - **Corriendo** (al registrar ejercicio): `runner/` y `runner-gordito/`.
 
-**Sobre el campo de escritura:** al empezar a escribir en Registrar con la meta cumplida, una vez al día, Capi «en la meta» se sienta sobre el borde del campo junto a enviar; la burbuja dura 5 s; se baja al enviar o borrar. No frena el envío. Se apaga en Perfil → «Recordarme cuando ya me pasé».
+**Sobre el campo de escritura:** al empezar a escribir en Registrar con la meta cumplida, una vez al día, Capi «en la meta» se sienta sobre el borde del campo junto a enviar; la burbuja dura 5 s; se baja al enviar o borrar. No frena el envío. Se apaga en Perfil → «Recordarme cuando ya me pasé». En la app (V1-9), el interruptor dice «Recordarme cuando cumplí la meta», porque el aviso sale al cumplir la meta, no solo al pasarse. El interruptor y el «ya salió hoy» se guardan en el teléfono. Se baja también al cambiar a Preguntar.
 
 **Lugar de Capi:** centro de la barra de pestañas (entre Progreso y Diario); la burbuja sale centrada encima de la barra.
 

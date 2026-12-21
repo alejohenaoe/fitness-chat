@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, Alert, ActivityIndicator, Modal,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Switch,
 } from 'react-native';
 import type React from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import type { UserProfile } from '../../src/types';
 import { useColors, useTheme, type AppearancePref } from '../../src/context/ThemeContext';
 import { OfflineBanner } from '../../src/components/OfflineBanner';
 import { showToast } from '../../src/stores/useToast';
+import { useCapiPrefs } from '../../src/stores/useCapiPrefs';
 import { useAndroidBack } from '../../src/hooks/useAndroidBack';
 
 type Draft = { age: string; weight: string; height: string; gender: string; goal: string; activity: string };
@@ -189,6 +190,8 @@ export default function PerfilScreen() {
           )}
 
           <AppearanceSection />
+
+          <CapiSection />
 
           <View>
             <SectionTitle>Cuenta</SectionTitle>
@@ -403,6 +406,31 @@ function AppearanceSection() {
         onChange={(v) => setPreference(v as AppearancePref)}
       />
       <Text className="mt-2 font-sans text-[13px] text-muted">Sistema sigue el modo claro u oscuro de tu teléfono.</Text>
+    </View>
+  );
+}
+
+/** Capi (V1): el aviso sobre el campo de escritura con la meta cumplida. Se guarda en el teléfono. */
+function CapiSection() {
+  const colors = useColors();
+  const remind = useCapiPrefs((s) => s.remindAtMeta);
+  return (
+    <View>
+      <SectionTitle>Capi</SectionTitle>
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="flex-1 font-sans-semibold text-[15px] text-ink">Recordarme cuando cumplí la meta</Text>
+        <Switch
+          value={remind}
+          onValueChange={(on) => useCapiPrefs.getState().setRemindAtMeta(on)}
+          accessibilityLabel="Recordarme cuando cumplí la meta"
+          trackColor={{ false: colors.line, true: colors.volt }}
+          thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+          ios_backgroundColor={colors.line}
+        />
+      </View>
+      <Text className="mt-2 font-sans text-[13px] text-muted">
+        Al empezar a escribir en Registrar con la meta de hoy cumplida, Capi te lo recuerda una vez al día.
+      </Text>
     </View>
   );
 }

@@ -8,11 +8,11 @@ import { useOnline } from '../../services/network';
 import { useAppStore } from '../../stores/useAppStore';
 import { selectGordo, useCapi } from '../../stores/useCapi';
 import { useToast } from '../../stores/useToast';
-import { useColors } from '../../context/ThemeContext';
-import { targetsOf } from '../../utils/targets';
-import { capiBubble, capiMood, daysOverGoal, isAsleep, isMetaToday } from '../../utils/capiMood';
+import { capiBubble, capiMood, daysOverGoal, isAsleep } from '../../utils/capiMood';
+import { useMetaToday } from '../../hooks/useMetaToday';
 import type { DayHistory } from '../../types';
 import { Capi } from './Capi';
+import { useCapiBubbleColors } from './bubbleColors';
 import { openCapiDevMenu } from './capiDevMenu';
 import { TAB_BAR_ROW } from '../../constants/layout';
 
@@ -46,11 +46,8 @@ export function useSyncDaysOver(enabled: boolean) {
  */
 export function CapiTabSlot() {
   const online = useOnline();
-  const user = useAppStore((s) => s.user);
   const isAiTyping = useAppStore((s) => s.isAiTyping);
-  const progress = useAppStore((s) => s.dailyProgress);
-  const todayLoading = useAppStore((s) => s.todayLoading);
-  const empty = useAppStore((s) => s.todayMeals.length + s.todayExercises.length === 0);
+  const { remaining, empty, metaToday } = useMetaToday();
   const recording = useCapi((s) => s.recording);
   const transcribing = useCapi((s) => s.transcribing);
   const scanning = useCapi((s) => s.scanning);
@@ -61,8 +58,9 @@ export function CapiTabSlot() {
   const devState = useCapi((s) => s.devState);
   const daysOver = useCapi((s) => s.daysOver);
   const gordoNow = useCapi(selectGordo);
-  // Mientras Capi come o corre, o está grande en el centro de Hoy, su hueco queda vacío.
-  const away = useCapi((s) => s.lead !== null || s.stageShown);
+  // Mientras Capi come, anota o corre, está grande en el centro de Hoy o sentado sobre el campo
+  // de escritura, su hueco queda vacío (nunca hay dos Capis a la vez).
+  const away = useCapi((s) => s.lead !== null || s.stageShown || s.peek !== null);
   const [now, setNow] = useState(() => new Date());
 
   // Revisar cada pocos segundos si ya se durmió; al volver a la app cuenta como un toque.
@@ -80,8 +78,6 @@ export function CapiTabSlot() {
     };
   }, []);
 
-  const target = targetsOf(user?.profile).kcal;
-  const remaining = target - progress.caloriesConsumed + progress.caloriesBurned;
   const mood = capiMood({
     happy: moments.feliz,
     recording,
@@ -93,7 +89,7 @@ export function CapiTabSlot() {
     walking: moments.camina,
     asleep: isAsleep(now, lastTouch),
     daysOver,
-    metaToday: !todayLoading && !empty && isMetaToday(remaining),
+    metaToday,
   });
   // TEMPORAL (Fase C): el menú de prueba (mantener presionado, solo en desarrollo) puede forzar gordito o un estado.
   const state = devState ?? mood.state;
@@ -138,7 +134,7 @@ export function CapiTabSlot() {
 export function CapiBubble() {
   const text = useCapi((s) => s.bubble);
   const toastOn = useToast((s) => s.toast !== null);
-  const colors = useColors();
+  const colors = useCapiBubbleColors();
   const insets = useSafeAreaInsets();
 
   // En Android la barra se esconde con el teclado: la burbuja se cierra con ella.
@@ -165,8 +161,8 @@ export function CapiBubble() {
         style={{
           maxWidth: 240,
           marginHorizontal: 16,
-          backgroundColor: colors.card,
-          borderColor: colors.line,
+          backgroundColor: colors.bg,
+          borderColor: colors.border,
           borderWidth: 1,
           borderRadius: 14,
           paddingHorizontal: 11,
@@ -178,7 +174,7 @@ export function CapiBubble() {
           elevation: 4,
         }}
       >
-        <Text style={{ color: colors.ink, fontSize: 13, lineHeight: 17.5, fontFamily: 'Barlow_400Regular', textAlign: 'center' }}>
+        <Text style={{ color: colors.text, fontSize: 13, lineHeight: 17.5, fontFamily: 'Barlow_400Regular', textAlign: 'center' }}>
           {text}
         </Text>
       </View>

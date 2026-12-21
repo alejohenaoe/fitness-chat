@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CapiState } from '../components/capi/frames';
+import { CAPI_PEEK, type CapiState } from '../components/capi/frames';
 import type { Celebration, CelebrationPlan } from '../utils/capiCelebration';
 import { CELEBRATION_MS } from '../utils/capiCelebration';
 import { GORDITO_DAYS } from '../utils/capiMood';
@@ -18,8 +18,10 @@ export type CapiMoment = keyof typeof CAPI_MOMENTS;
 
 /** Cuánto se queda preocupado tras un fallo (la falta de conexión dura lo que dure). */
 const WORRIED_MS = 6000;
-/** Cuánto se ve la burbuja al tocar a Capi (maqueta). */
-const BUBBLE_MS = 3200;
+/** Cuánto se ve la burbuja al tocar a Capi (maqueta: 3,2 s; 5 s desde el 2026-12-21, se leía muy rápido). */
+const BUBBLE_MS = 5000;
+/** Cuánto se ve la burbuja del aviso sobre el campo (manifest: 5 s; 7 s desde el 2026-12-21, por lo mismo). */
+const PEEK_BUBBLE_MS = 7000;
 /** Cuánto tarda en irse la celebración (maqueta). */
 const LEAVE_MS = 520;
 
@@ -46,6 +48,8 @@ interface CapiStore {
   /** TEMPORAL (Fase C, solo desarrollo): forzar gordito o un estado desde el menú de prueba. */
   devGordo: boolean | null;
   devState: CapiState | null;
+  /** TEMPORAL: simular la meta cumplida para probar el aviso sobre el campo. */
+  devMeta: boolean;
   /** Días seguidos pasado de la meta antes de hoy (D3); lo actualiza app/(tabs)/_layout.tsx. */
   daysOver: number;
   /** Capi está comiendo o anotando en el centro, o corriendo por la pantalla (antes de celebrar). */
@@ -55,6 +59,10 @@ interface CapiStore {
   metaShownOn: string | null;
   /** Capi grande del estado vacío de Hoy está a la vista (o volando a la barra). */
   stageShown: boolean;
+  /** Capi sentado sobre el campo de escritura con la meta cumplida: entrando/quieto o bajándose. */
+  peek: 'in' | 'out' | null;
+  /** Su burbuja (los primeros 5 s). */
+  peekBubble: boolean;
 
   setRecording: (on: boolean) => void;
   setTranscribing: (on: boolean) => void;
@@ -64,12 +72,14 @@ interface CapiStore {
   touch: () => void;
   showBubble: (text: string) => void;
   hideBubble: () => void;
-  setDev: (dev: { devGordo?: boolean | null; devState?: CapiState | null }) => void;
+  setDev: (dev: { devGordo?: boolean | null; devState?: CapiState | null; devMeta?: boolean }) => void;
   setDaysOver: (n: number) => void;
   setStageShown: (on: boolean) => void;
   /** Después de un registro: comer o correr y luego la celebración (ver capiCelebration.ts). */
   celebrate: (plan: CelebrationPlan, runMs: number) => void;
   closeCelebration: () => void;
+  showPeek: () => void;
+  hidePeek: () => void;
 }
 
 /** ¿El trofeo ya salió hoy? (D7) */
@@ -78,7 +88,10 @@ export const selectMetaShownToday = (s: CapiStore) => s.metaShownOn === todayKey
 /** ¿Capi va gordito? Lo forzado en el menú de prueba gana. */
 export const selectGordo = (s: CapiStore) => s.devGordo ?? s.daysOver >= GORDITO_DAYS;
 
-const timers: Partial<Record<CapiMoment | 'worried' | 'bubble' | 'lead' | 'celebration' | 'leave', ReturnType<typeof setTimeout>>> = {};
+const timers: Partial<Record<
+  CapiMoment | 'worried' | 'bubble' | 'lead' | 'celebration' | 'leave' | 'peekBubble' | 'peekOut',
+  ReturnType<typeof setTimeout>
+>> = {};
 
 /**
  * Lo que está pasando en la app y le interesa a Capi. Lo avisan el chat, la voz y el escaneo;
@@ -94,11 +107,14 @@ export const useCapi = create<CapiStore>((set) => ({
   bubble: null,
   devGordo: null,
   devState: null,
+  devMeta: false,
   daysOver: 0,
   lead: null,
   celebration: null,
   metaShownOn: null,
   stageShown: false,
+  peek: null,
+  peekBubble: false,
 
   setRecording: (recording) => set({ recording }),
   setTranscribing: (transcribing) => set({ transcribing }),
@@ -168,5 +184,18 @@ export const useCapi = create<CapiStore>((set) => ({
     if (!c || c.leaving) return;
     set({ celebration: { ...c, leaving: true } });
     timers.leave = setTimeout(() => set({ celebration: null }), LEAVE_MS);
+  },
+
+  showPeek: () => {
+    clearTimeout(timers.peekOut);
+    clearTimeout(timers.peekBubble);
+    set({ peek: 'in', peekBubble: true });
+    timers.peekBubble = setTimeout(() => set({ peekBubble: false }), PEEK_BUBBLE_MS);
+  },
+  hidePeek: () => {
+    if (useCapi.getState().peek !== 'in') return;
+    clearTimeout(timers.peekBubble);
+    set({ peek: 'out', peekBubble: false });
+    timers.peekOut = setTimeout(() => set({ peek: null }), CAPI_PEEK.exitMs);
   },
 }));

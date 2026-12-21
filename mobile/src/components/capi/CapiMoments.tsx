@@ -17,6 +17,7 @@ import { NOTE_TEXT } from '../../utils/capiCelebration';
 import { useColors } from '../../context/ThemeContext';
 import { CAPI_RUNNER } from './frames';
 import { Capi, CapiRunner, CapiSceneView, capiSize } from './Capi';
+import { useCapiBubbleColors } from './bubbleColors';
 
 /** Tamaños de la maqueta (ancho de Capi en puntos; las escenas son más anchas por el objeto a su derecha). */
 const EAT_W = 120.2;
@@ -52,6 +53,7 @@ function Eating({ gordo }: { gordo: boolean }) {
  */
 function Noting({ gordo }: { gordo: boolean }) {
   const { height } = useWindowDimensions();
+  const colors = useCapiBubbleColors();
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(NOTE_TEXT);
   }, []);
@@ -63,8 +65,8 @@ function Noting({ gordo }: { gordo: boolean }) {
       style={{ position: 'absolute', left: 0, right: 0, top: Math.round(height * LEAD_TOP), alignItems: 'center', gap: 10 }}
     >
       <CapiSceneView scene="anota" gordo={gordo} width={EAT_W} />
-      <View className="rounded-full bg-night" style={{ paddingHorizontal: 16, paddingVertical: 7 }}>
-        <Text className="font-sans-semibold text-[14px] text-night-ink">{NOTE_TEXT}</Text>
+      <View className="rounded-full" style={{ paddingHorizontal: 16, paddingVertical: 7, backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 1 }}>
+        <Text className="font-sans-semibold text-[14px]" style={{ color: colors.text }}>{NOTE_TEXT}</Text>
       </View>
     </Animated.View>
   );

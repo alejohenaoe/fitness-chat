@@ -308,3 +308,23 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **`<Noting>`** en `CapiMoments.tsx`: la escena `anota` en el centro con «Anotado. Meta de hoy cumplida.» en una píldora oscura debajo, y el texto anunciado al lector de pantalla.
 - **Menú de prueba:** los momentos van en dos páginas («Más…»), porque Android solo admite 3 botones. Se agrega «Anotar (meta cumplida)».
 - **Pruebas:** 38.
+
+**V1.c (hecho): Capi sobre el campo de escritura**
+- **`useCapiPrefs`** (nuevo): guarda en el teléfono, con SecureStore, `remindAtMeta` (encendido de entrada) y `peekShownOn`, el día en que ya salió el aviso. Se carga al abrir las pestañas.
+- **`useMetaToday`** (nuevo): kcal restantes, «sin registros» y «meta cumplida». Lo comparten Capi de la barra y el campo de escritura.
+- **`ChatInput`:**
+  - Al pasar de vacío a la primera letra, en Registrar, con la meta cumplida y si toca hoy, marca el día y llama a `showPeek()`.
+  - Al vaciar el campo (enviar o borrar) o cambiar a Preguntar, llama a `hidePeek()`.
+  - `onSend` no cambia.
+- **`useCapi`:** `peek` puede ser «entra», «sale» o nada. La burbuja (`peekBubble`) dura `CAPI_PEEK.bubbleMs`, 5 s; al bajarse, Capi tarda `exitMs`, 0,4 s. Mientras se ve el aviso, el Capi de la barra se esconde.
+- **`<CapiPeek>`:**
+  - Capi «en la meta» (46 pt) sentado 6 pt sobre el borde, encima de enviar. Sube en 0,55 s y no recibe toques.
+  - Al lado, la burbuja con el texto del manifest, que también se anuncia al lector de pantalla.
+  - Con «reducir movimiento», aparece y se va sin desplazarse.
+- **Script:** genera `CAPI_PEEK` (estado, texto y tiempos) desde `peek` del manifest.
+- **Perfil:** sección «Capi» con el interruptor «Recordarme cuando cumplí la meta».
+- **Menú de prueba:** «Momentos… → Más… → Más… → Aviso del campo» simula la meta cumplida (`devMeta`, temporal) y deja que el aviso vuelva a salir hoy.
+- **Ajustes tras probar en los teléfonos:**
+  - Lo que dice Capi se leía muy rápido. La burbuja de la barra pasa de 3,2 a 5 s y la del aviso sobre el campo, de 5 a 7 s. Es una regla de la app; el manifest de la V1 no se toca.
+  - **Colores invertidos:** la burbuja, el aviso y «Anotado…» usan los colores del modo contrario al de la app (`useCapiBubbleColors`): oscuros con la app clara y claros con la app oscura.
+  - **Posición sobre enviar:** en el iPhone, Capi quedaba un poco a la izquierda. Para verse nítido, su tamaño cambia con la densidad de la pantalla (unos 49 pt en el iPhone y unos 37 pt en el Android de prueba), y estaba pegado al borde derecho. Ahora se centra sobre enviar con su ancho real. El dibujo de «en la meta» está centrado en su cuadro (columnas 5 a 31 de 37).
