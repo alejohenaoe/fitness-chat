@@ -234,3 +234,33 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **Fuera de C.4:**
   - La maqueta pone a Capi también en Crear cuenta, quieto, con «¡Hola! Soy Capi. Te acompaño en esto.». No estaba en el alcance de C.4.
   - La pantalla de inicio animada es de C.5.
+
+## 14. C.5 (2026-12-19): ícono y pantalla de inicio
+
+- **Documentación revisada (SDK 58):**
+  - La pantalla de inicio se configura con el plugin `expo-splash-screen`; las otras formas son antiguas.
+  - `preventAutoHideAsync()` va en el ámbito global y `hide()` se llama cuando la app está lista.
+  - **No se ve bien ni en Expo Go ni en una compilación de desarrollo:** hay que probarla en una compilación de vista previa.
+  - El ícono de iOS debe ser cuadrado y sin transparencia; `icon.png` (1024 × 1024) no tiene píxeles transparentes.
+- **`app.json`:**
+  - `icon` → `assets/capi/brand/icon.png` (opción A).
+  - `android.adaptiveIcon`: `foregroundImage`, `backgroundImage`, `monochromeImage` y `backgroundColor` `#16181D`.
+  - `web.favicon` → `brand/favicon.png`.
+  - Plugin `expo-splash-screen`: `splash-icon.png`, `imageWidth` 240, `contain`, `#16181D` (opción 1).
+  - Los íconos viejos de Expo (`assets/icon.png`, etc.) quedan sin usar.
+- **Pantalla animada (`AnimatedSplash.tsx`):**
+  - Es una copia exacta de la nativa. En `splash-icon.png`, el primer cuadro de «saluda» está a 8× en x = 107, y = 0, idéntico píxel por píxel.
+  - Se tapa el Capi fijo y encima se pintan los cuadros de «saluda» en el mismo lugar, con el mismo tamaño y suavizado. La nativa se suelta (`hide()`) cuando la animada ya está pintada.
+  - Se va con un desvanecido de 0,3 s cuando ya se sabe si hay sesión y Capi saludó al menos una vez (1 s), o a los 4 s como máximo.
+  - Barra de estado clara mientras se ve.
+- **`eas.json`:** perfil `preview` que genera un APK (`distribution: internal`, `buildType: apk`), con `EXPO_PUBLIC_API_BASE_URL` apuntando a producción. El `.env` de `mobile/` está en `.gitignore`, así que no se sube.
+- **Cómo se prueba:**
+  - Android con un APK de EAS Build en la nube: no necesita Android Studio ni cuenta de Play Store.
+  - iPhone queda para la Fase 9. Instalar en un iPhone desde EAS pide la cuenta de Apple Developer, y el simulador en la nube de EAS no está habilitado en la cuenta.
+- **Riesgo que se revisa en el APK:**
+  - En Android 12 y posteriores, el sistema muestra la imagen de inicio dentro de un área de ícono que puede recortar los bordes. Si «FITNESSCHAT» se corta o la imagen no coincide con la animada, se ajusta `imageWidth` o se deja solo a Capi en la imagen nativa.
+- **`expo-doctor`:** 3 diferencias de versión menor que ya estaban (`expo` 58.1.3 → 58.1.4, `expo-router` 58.1.0 → 58.1.1, `react-native-worklets` 0.13.0 → 0.13.3). Conviene alinearlas con `npx expo install --fix` antes de compilar.
+- **Primer APK (2026-12-19), dos errores que Expo Go no mostraba:**
+  - **«Unmatched Route» para siempre.** Una app instalada abre en `fitnesschat:///`, y sin `app/index.tsx` esa ruta no existe: Expo Router muestra su pantalla de error fuera del layout raíz, así que ni `AuthGuard` ni la pantalla animada llegan a montarse. Expo Go entra por otra URL y lo esconde. Arreglo: `app/index.tsx` espera a que la app sepa si hay sesión y manda a Hoy o a Entrar.
+  - **La imagen de inicio recortada en un círculo.** Android 12+ mete la imagen en un círculo de unos 192 dp. Arreglo: imagen propia para Android, solo Capi (`brand/splash-icon-android.png`, 400 × 400, generada con `scripts/capi-splash-android.mjs`, todo dentro del círculo), a 192 dp. En Android, la pantalla animada pinta a Capi en ese mismo lugar y hace aparecer «FITNESSCHAT» debajo mientras saluda. En iPhone sigue la imagen completa.
+- **Segundo APK, verificado en el teléfono Android (2026-12-21):** abre en Entrar, sin error; en la imagen nativa Capi se ve completo; medido en la grabación, Capi no se mueve ni cambia de tamaño al pasar de la nativa a la animada; «FITNESSCHAT» aparece en 0,3 s y la pantalla se va hacia Entrar a los 2,6 s; sin errores en el registro del sistema. El saludo se ve unos 0,6 s porque la nativa tarda en soltarse; se deja así (aprobado).

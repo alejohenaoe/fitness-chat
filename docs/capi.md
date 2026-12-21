@@ -63,7 +63,7 @@ Si se cumplen varios a la vez, gana el de más arriba: primero lo que está pasa
 - **Ícono:** opción A, la cara de Capi sobre `#16181D` (`brand/icon.png`, 1024 × 1024).
 - **Android adaptable:** `brand/android-icon-foreground.png` + `brand/android-icon-background.png`, con fondo `#16181D`, y `brand/android-icon-monochrome.png` para los íconos temáticos.
 - **Pantalla de inicio:** opción 1, oscuro con saludo. `brand/splash-icon.png` (Capi en el primer cuadro del saludo + «FITNESSCHAT» con «CHAT» en volt) sobre `#16181D`. La imagen nativa es fija. Cuando la app carga, se muestra una pantalla idéntica donde Capi empieza a saludar.
-- Todavía **no** están conectados en `app.json` (siguen los íconos de Expo). Eso se hace en la fase de Capi.
+- Conectados en `app.json` en C.5 (2026-12-19): `icon`, `android.adaptiveIcon` (primer plano, fondo y monocromo sobre `#16181D`) y el plugin `expo-splash-screen` (`splash-icon.png`, 240 pt de ancho, `#16181D`). La pantalla animada es `src/components/capi/AnimatedSplash.tsx`. No se ven en Expo Go: hay que compilar la app (`eas.json`, perfil `preview`, APK).
 
 ## Decidido en el análisis (2026-12-18)
 
