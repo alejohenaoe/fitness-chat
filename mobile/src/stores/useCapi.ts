@@ -48,8 +48,8 @@ interface CapiStore {
   devState: CapiState | null;
   /** Días seguidos pasado de la meta antes de hoy (D3); lo actualiza app/(tabs)/_layout.tsx. */
   daysOver: number;
-  /** Capi está comiendo en el centro o corriendo por la pantalla (antes de celebrar). */
-  lead: 'eat' | 'run' | null;
+  /** Capi está comiendo o anotando en el centro, o corriendo por la pantalla (antes de celebrar). */
+  lead: 'eat' | 'run' | 'note' | null;
   celebration: (Celebration & { leaving: boolean }) | null;
   /** Día en que ya salió el trofeo (D7). */
   metaShownOn: string | null;
@@ -157,7 +157,9 @@ export const useCapi = create<CapiStore>((set) => ({
     }
     set({ lead: plan.lead, celebration: null });
     // Maqueta: la celebración sale justo cuando Capi termina de comer o de cruzar (un poco antes).
-    timers.lead = setTimeout(show, plan.lead === 'eat' ? CELEBRATION_MS.eat : runMs - 100);
+    // Al anotar no hay celebración: solo se va cuando termina la escena.
+    const leadMs = plan.lead === 'eat' ? CELEBRATION_MS.eat : plan.lead === 'note' ? CELEBRATION_MS.note : runMs - 100;
+    timers.lead = setTimeout(show, leadMs);
   },
 
   closeCelebration: () => {

@@ -13,6 +13,7 @@ import Animated, {
   withSequence, withTiming,
 } from 'react-native-reanimated';
 import { selectGordo, useCapi } from '../../stores/useCapi';
+import { NOTE_TEXT } from '../../utils/capiCelebration';
 import { useColors } from '../../context/ThemeContext';
 import { CAPI_RUNNER } from './frames';
 import { Capi, CapiRunner, CapiSceneView, capiSize } from './Capi';
@@ -41,6 +42,30 @@ function Eating({ gordo }: { gordo: boolean }) {
     >
       {/* V1: saca la manzana, la presume, la muerde y mastica, una sola vez (2,6 s). Gordito: pizza. */}
       <CapiSceneView scene="comer" gordo={gordo} width={EAT_W} />
+    </Animated.View>
+  );
+}
+
+/**
+ * Comida con la meta ya cumplida (V1): Capi sostiene la libreta, le pone el sello y la voltea para
+ * mostrar el chulito (2,4 s, una vez). Sin celebración: solo el texto debajo.
+ */
+function Noting({ gordo }: { gordo: boolean }) {
+  const { height } = useWindowDimensions();
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(NOTE_TEXT);
+  }, []);
+  return (
+    <Animated.View
+      entering={FadeIn.duration(250)}
+      pointerEvents="none"
+      accessibilityLabel={`Capi lo anota en su libreta. ${NOTE_TEXT}`}
+      style={{ position: 'absolute', left: 0, right: 0, top: Math.round(height * LEAD_TOP), alignItems: 'center', gap: 10 }}
+    >
+      <CapiSceneView scene="anota" gordo={gordo} width={EAT_W} />
+      <View className="rounded-full bg-night" style={{ paddingHorizontal: 16, paddingVertical: 7 }}>
+        <Text className="font-sans-semibold text-[14px] text-night-ink">{NOTE_TEXT}</Text>
+      </View>
     </Animated.View>
   );
 }
@@ -204,6 +229,7 @@ export function CapiLeadAndCelebration() {
   return (
     <>
       {lead === 'eat' && <Eating gordo={gordo} />}
+      {lead === 'note' && <Noting gordo={gordo} />}
       {lead === 'run' && <Running gordo={gordo} />}
       {big && <BigCelebration gordo={gordo} />}
     </>

@@ -53,6 +53,7 @@ Si se cumplen varios a la vez, gana el de más arriba. Desde la V1 (2026-12-21),
 - **Celebración pequeña** (cualquier otro registro): una píldora abajo con «+500 kcal» y lo que queda. Dura 2,8 s.
 - **Sin datos:** Capi grande y quieto en el centro con la invitación. En el primer registro baja a su hueco en la barra (0,95 s).
 - **Pasarse de la meta** con un registro no lanza celebración: Capi come (2,6 s) y queda «en la meta».
+- **Comida con la meta ya cumplida** (quedaban 150 kcal o menos, o ya te habías pasado): Capi **lo anota** en su libreta (2,4 s, escena `anota`) con «Anotado. Meta de hoy cumplida.» debajo. Sin píldora ni celebración. El ejercicio sigue igual: corre y celebra.
 - **Trofeo:** solo al entrar en la franja de 150 kcal o menos, una vez al día.
 - **Comida y ejercicio en el mismo mensaje:** gana el ejercicio (corre) y hay una sola celebración grande.
 - **Registro de otro día** («ayer»): Capi feliz 2,6 s, sin celebración ni kcal.

@@ -16,9 +16,11 @@ const SAMPLE: CelebrationInput = {
 };
 const MOMENTS: Record<string, Partial<CelebrationInput>> = {
   'Comida (píldora)': {},
-  'Ejercicio (grande)': { foodsNew: 0, exercisesNew: 1, after: { consumed: 1200, burned: 170 } },
   'Meta (trofeo)': { after: { consumed: 1900, burned: 0 } },
+  'Ejercicio (grande)': { foodsNew: 0, exercisesNew: 1, after: { consumed: 1200, burned: 170 } },
+  'Anotar (meta cumplida)': { before: { consumed: 1900, burned: 0 }, after: { consumed: 2000, burned: 0 } },
 };
+const NAMES = Object.keys(MOMENTS);
 
 function playMoment(name: string) {
   const capi = useCapi.getState();
@@ -26,12 +28,17 @@ function playMoment(name: string) {
   capi.celebrate(celebrationFor({ ...SAMPLE, ...MOMENTS[name] }), CAPI_RUNNER[selectGordo(capi) ? 'gordo' : 'normal'].crossMs);
 }
 
-function openMomentsMenu() {
-  // Android admite como mucho 3 botones en una alerta.
+function openMomentsMenu(page = 0) {
+  // Android admite como mucho 3 botones en una alerta: dos momentos y «Más…».
+  const names = NAMES.slice(page * 2, page * 2 + 2);
+  const more = page * 2 + 2 < NAMES.length;
   Alert.alert(
     'Momentos de Capi',
     'Ejemplos con una meta de 2.000 kcal. No crean registros.',
-    Object.keys(MOMENTS).map((name) => ({ text: name, onPress: () => playMoment(name) })),
+    [
+      ...names.map((name) => ({ text: name, onPress: () => playMoment(name) })),
+      ...(more ? [{ text: 'Más…', onPress: () => openMomentsMenu(page + 1) }] : []),
+    ],
     { cancelable: true },
   );
 }
@@ -62,7 +69,7 @@ export function openCapiDevMenu() {
         },
       },
       // Gordito y estado vuelven solos a «automático» al terminar su ciclo.
-      { text: 'Momentos…', onPress: openMomentsMenu },
+      { text: 'Momentos…', onPress: () => openMomentsMenu() },
     ],
     { cancelable: true },
   );

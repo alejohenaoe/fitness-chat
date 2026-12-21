@@ -1,12 +1,15 @@
 // Qué hace Capi después de un registro: comer o correr y qué celebración sale. Función pura.
-// Reglas: maqueta (celebrateFor) + docs/phaseC-capi-analysis.md (H1, H2, D5–D8).
+// Reglas: maqueta (celebrateFor) + docs/phaseC-capi-analysis.md (H1, H2, D5–D8 y la sección 15: Capi V1).
 import { formatKcal } from './format';
 
 /** A cuántas kcal o menos de la meta se cumple el día (trofeo). */
 export const META_WINDOW = 150;
 
-/** Cuánto dura cada parte (maqueta; V1: comer 2,6 s y la meta 5 s). */
-export const CELEBRATION_MS = { eat: 2600, big: 3800, bigExercise: 2600, meta: 5000, small: 2800 } as const;
+/** Cuánto dura cada parte (maqueta; V1: comer 2,6 s, anotar 2,4 s y la meta 5 s). */
+export const CELEBRATION_MS = { eat: 2600, note: 2400, big: 3800, bigExercise: 2600, meta: 5000, small: 2800 } as const;
+
+/** Lo que dice Capi mientras anota (V1). */
+export const NOTE_TEXT = 'Anotado. Meta de hoy cumplida.';
 
 export interface CelebrationInput {
   /** Cuántos registros nuevos trae la respuesta (foods_logged / exercises_logged). */
@@ -38,8 +41,11 @@ export interface Celebration {
 }
 
 export interface CelebrationPlan {
-  /** Lo que hace Capi primero: comer en el centro o correr cruzando la pantalla. */
-  lead: 'eat' | 'run' | null;
+  /**
+   * Lo que hace Capi primero: comer en el centro, correr cruzando la pantalla, o anotarlo en su
+   * libreta (comida con la meta ya cumplida; no hay celebración después).
+   */
+  lead: 'eat' | 'run' | 'note' | null;
   celebration: Celebration | null;
 }
 
@@ -50,7 +56,9 @@ const NOTHING: CelebrationPlan = { lead: null, celebration: null };
  * - Si no cambió nada de hoy (registro de otro día, H2/D5), no hay comer ni celebración
  *   (Capi solo se pone feliz, eso lo hace useChat).
  * - Comida y ejercicio juntos: gana el ejercicio (D8).
- * - Pasarse de la meta con este registro: come y no celebra (D6).
+ * - Comida con la meta ya cumplida (quedaban 150 kcal o menos, o ya se había pasado): Capi lo anota
+ *   en su libreta y no hay celebración (V1-5).
+ * - Pasarse de la meta con este registro: come y no celebra (D6, V1-4).
  * - Trofeo solo al entrar en la franja de 150 kcal, una vez al día (D7).
  */
 export function celebrationFor(i: CelebrationInput): CelebrationPlan {
@@ -63,6 +71,8 @@ export function celebrationFor(i: CelebrationInput): CelebrationPlan {
   const lead = exercise ? 'run' : 'eat';
   const prevRem = i.target - i.before.consumed + i.before.burned;
   const newRem = i.target - i.after.consumed + i.after.burned;
+
+  if (!exercise && prevRem <= META_WINDOW) return { lead: 'note', celebration: null };
 
   if (newRem < 0 && prevRem >= 0) return { lead, celebration: null };
 

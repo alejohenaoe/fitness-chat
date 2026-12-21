@@ -301,3 +301,10 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
 - **`capiMood`:** sigue el orden de `CAPI_PRIORITY`; `metaToday` sale de `isMetaToday(remaining)` (≤ 150).
 - **Textos y duraciones:** burbuja de «en la meta»; `CELEBRATION_MS.eat` 2600 y `CELEBRATION_MS.meta` 5000.
 - **Pruebas:** 36, con prioridad de la V1, franja de la meta y duración de la meta.
+
+**V1.b (hecho):**
+- **`celebrationFor`:** comida sin ejercicio con la meta ya cumplida (quedaban 150 kcal o menos antes del registro, o ya se había pasado) da `lead: 'note'` y ninguna celebración.
+- **`useCapi`:** la escena dura `CELEBRATION_MS.note` (2400 ms) y Capi se esconde de la barra mientras tanto.
+- **`<Noting>`** en `CapiMoments.tsx`: la escena `anota` en el centro con «Anotado. Meta de hoy cumplida.» en una píldora oscura debajo, y el texto anunciado al lector de pantalla.
+- **Menú de prueba:** los momentos van en dos páginas («Más…»), porque Android solo admite 3 botones. Se agrega «Anotar (meta cumplida)».
+- **Pruebas:** 38.

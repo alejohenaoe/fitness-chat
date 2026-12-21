@@ -50,18 +50,30 @@ describe('celebrationFor', () => {
     });
   });
 
-  it('sin trofeo si ya estaba en la franja o ya salió hoy', () => {
-    expect(plan({ before: { consumed: 1880, burned: 0 }, after: { consumed: 1950, burned: 0 } }).celebration?.meta).toBe(false);
+  it('sin trofeo si ya salió hoy', () => {
     expect(plan({ after: { consumed: 1900, burned: 0 }, metaShownToday: true }).celebration?.meta).toBe(false);
+  });
+
+  it('comida con la meta ya cumplida: Capi lo anota, sin celebración (V1-5)', () => {
+    // Quedaban 120 (dentro de la franja).
+    expect(plan({ before: { consumed: 1880, burned: 0 }, after: { consumed: 1950, burned: 0 } })).toEqual({ lead: 'note', celebration: null });
+    // Ya se había pasado.
+    expect(plan({ before: { consumed: 2100, burned: 0 }, after: { consumed: 2300, burned: 0 } })).toEqual({ lead: 'note', celebration: null });
+  });
+
+  it('ejercicio con la meta ya cumplida: corre y celebra como siempre', () => {
+    const p = plan({ foodsNew: 0, exercisesNew: 1, before: { consumed: 1950, burned: 0 }, after: { consumed: 1950, burned: 200 } });
+    expect(p.lead).toBe('run');
+    expect(p.celebration).toMatchObject({ exercise: true, rem: 'Quedan 250 kcal hoy' });
   });
 
   it('pasarse de la meta con este registro: come y no celebra (D6)', () => {
     expect(plan({ after: { consumed: 2100, burned: 0 } })).toEqual({ lead: 'eat', celebration: null });
   });
 
-  it('si ya estaba pasado, la píldora dice cuánto', () => {
-    const p = plan({ before: { consumed: 2100, burned: 0 }, after: { consumed: 2300, burned: 0 } });
-    expect(p.celebration).toMatchObject({ big: false, rem: 'Te pasaste por 300 kcal' });
+  it('si el ejercicio no alcanza a sacarlo de pasado, la celebración dice cuánto', () => {
+    const p = plan({ foodsNew: 0, exercisesNew: 1, before: { consumed: 2400, burned: 0 }, after: { consumed: 2400, burned: 100 } });
+    expect(p.celebration).toMatchObject({ rem: 'Te pasaste por 300 kcal' });
   });
 
   it('corrección o borrado (sin registros nuevos): nada (H1)', () => {
