@@ -1,7 +1,8 @@
 // Qué estado muestra Capi y qué dice. Funciones puras: sin pantalla ni store, para poder revisarlas.
-// Reglas: docs/capi.md y docs/phaseC-capi-analysis.md (D1, D3, D4, y la sección 11: gordito es la
-// forma del cuerpo, no un estado).
-import type { CapiState } from '../components/capi/frames';
+// Reglas: docs/capi.md y docs/phaseC-capi-analysis.md (D1, D3, D4, la sección 11: gordito es la
+// forma del cuerpo, no un estado, y la sección 15: Capi V1).
+import { CAPI_PRIORITY, type CapiState } from '../components/capi/frames';
+import { META_WINDOW } from './capiCelebration';
 import type { DayHistory } from '../types';
 import { formatKcal } from './format';
 
@@ -18,8 +19,8 @@ export interface CapiInputs {
   asleep: boolean;
   /** Días seguidos pasado de la meta, contando desde ayer. */
   daysOver: number;
-  /** Hoy ya pasó la meta (y hay registros). */
-  overToday: boolean;
+  /** Hoy ya se cumplió la meta: quedan META_WINDOW kcal o menos, incluido pasarse (V1-3), y hay registros. */
+  metaToday: boolean;
 }
 
 /** D3: con 3 días seguidos pasado de la meta, Capi está gordito. */
@@ -31,22 +32,29 @@ export interface CapiMood {
   gordo: boolean;
 }
 
-/** D1: primero lo que está pasando ahora y después el ánimo del día. Gordito no cambia el estado. */
+/**
+ * Gana el primero que se cumpla en el orden de la V1 (CAPI_PRIORITY, V1-2): durmiendo primero y luego
+ * lo que está pasando ahora y el ánimo del día. Gordito no cambia el estado.
+ */
 export function capiMood(i: CapiInputs): CapiMood {
-  return { state: moodState(i), gordo: i.daysOver >= GORDITO_DAYS };
+  const on: Record<CapiState, boolean> = {
+    duerme: i.asleep,
+    feliz: i.happy,
+    escucha: i.recording,
+    escanea: i.scanning,
+    piensa: i.thinking,
+    preocupa: i.offline || i.worried,
+    saluda: i.greeting,
+    camina: i.walking,
+    enmeta: i.metaToday,
+    quieto: true,
+  };
+  return { state: CAPI_PRIORITY.find((s) => on[s]) ?? 'quieto', gordo: i.daysOver >= GORDITO_DAYS };
 }
 
-function moodState(i: CapiInputs): CapiState {
-  if (i.happy) return 'feliz';
-  if (i.recording) return 'escucha';
-  if (i.scanning) return 'escanea';
-  if (i.thinking) return 'piensa';
-  if (i.offline || i.worried) return 'preocupa';
-  if (i.greeting) return 'saluda';
-  if (i.walking) return 'camina';
-  if (i.asleep) return 'duerme';
-  if (i.overToday) return 'lleno';
-  return 'quieto';
+/** V1-3: la meta de hoy está cumplida si quedan META_WINDOW kcal o menos (pasarse también cuenta). */
+export function isMetaToday(remaining: number): boolean {
+  return remaining <= META_WINDOW;
 }
 
 const AWAKE_MS = 3 * 60_000;
@@ -104,8 +112,8 @@ export function capiBubble(state: CapiState, c: BubbleContext): string {
       return '¡Hola! Qué bueno verte.';
     case 'duerme':
       return 'Zzz… Tócame para despertarme.';
-    case 'lleno':
-      return 'Uff… estoy lleno. Por hoy, no más comida, ¿sí?';
+    case 'enmeta':
+      return 'Meta de hoy cumplida. Si comes algo más, que sea liviano.';
     default:
       // Quieto: gordito invita a moverse; si no, según el día.
       if (c.gordo) return 'Llevamos varios días pasados… ¿salimos a caminar?';

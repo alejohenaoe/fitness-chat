@@ -10,7 +10,7 @@ import { selectGordo, useCapi } from '../../stores/useCapi';
 import { useToast } from '../../stores/useToast';
 import { useColors } from '../../context/ThemeContext';
 import { targetsOf } from '../../utils/targets';
-import { capiBubble, capiMood, daysOverGoal, isAsleep } from '../../utils/capiMood';
+import { capiBubble, capiMood, daysOverGoal, isAsleep, isMetaToday } from '../../utils/capiMood';
 import type { DayHistory } from '../../types';
 import { Capi } from './Capi';
 import { openCapiDevMenu } from './capiDevMenu';
@@ -93,7 +93,7 @@ export function CapiTabSlot() {
     walking: moments.camina,
     asleep: isAsleep(now, lastTouch),
     daysOver,
-    overToday: !todayLoading && !empty && remaining < 0,
+    metaToday: !todayLoading && !empty && isMetaToday(remaining),
   });
   // TEMPORAL (Fase C): el menú de prueba (mantener presionado, solo en desarrollo) puede forzar gordito o un estado.
   const state = devState ?? mood.state;

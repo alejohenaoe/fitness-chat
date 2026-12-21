@@ -1,4 +1,4 @@
-import { capiBubble, capiMood, daysOverGoal, isAsleep, GORDITO_DAYS, type BubbleContext, type CapiInputs } from '../src/utils/capiMood';
+import { capiBubble, capiMood, daysOverGoal, isAsleep, isMetaToday, GORDITO_DAYS, type BubbleContext, type CapiInputs } from '../src/utils/capiMood';
 import type { DayHistory } from '../src/types';
 
 const idle: CapiInputs = {
@@ -12,7 +12,7 @@ const idle: CapiInputs = {
   walking: false,
   asleep: false,
   daysOver: 0,
-  overToday: false,
+  metaToday: false,
 };
 const mood = (over: Partial<CapiInputs>) => capiMood({ ...idle, ...over });
 
@@ -31,24 +31,34 @@ describe('capiMood: prioridad (D1)', () => {
     [{ greeting: true }, 'saluda'],
     [{ walking: true }, 'camina'],
     [{ asleep: true }, 'duerme'],
-    [{ overToday: true }, 'lleno'],
+    [{ metaToday: true }, 'enmeta'],
   ] as const)('%j → %s', (over, state) => {
     expect(mood(over).state).toBe(state);
   });
 
-  it('lo que pasa ahora gana al ánimo del día', () => {
+  it('durmiendo gana a todo (V1-2)', () => {
+    expect(mood({ asleep: true, happy: true, offline: true, metaToday: true }).state).toBe('duerme');
+  });
+
+  it('despierto: lo que pasa ahora gana al ánimo del día', () => {
     const all: Partial<CapiInputs> = {
       happy: true, recording: true, scanning: true, thinking: true, offline: true,
-      greeting: true, walking: true, asleep: true, overToday: true,
+      greeting: true, walking: true, metaToday: true,
     };
     expect(mood(all).state).toBe('feliz');
     expect(mood({ ...all, happy: false }).state).toBe('escucha');
     expect(mood({ ...all, happy: false, recording: false }).state).toBe('escanea');
     expect(mood({ ...all, happy: false, recording: false, scanning: false }).state).toBe('piensa');
     expect(mood({ offline: true, greeting: true, walking: true }).state).toBe('preocupa');
-    expect(mood({ greeting: true, walking: true, asleep: true }).state).toBe('saluda');
-    expect(mood({ walking: true, asleep: true }).state).toBe('camina');
-    expect(mood({ asleep: true, overToday: true }).state).toBe('duerme');
+    expect(mood({ greeting: true, walking: true, metaToday: true }).state).toBe('saluda');
+    expect(mood({ walking: true, metaToday: true }).state).toBe('camina');
+  });
+
+  it('meta cumplida: quedan 150 kcal o menos, también pasarse (V1-3)', () => {
+    expect(isMetaToday(151)).toBe(false);
+    expect(isMetaToday(150)).toBe(true);
+    expect(isMetaToday(0)).toBe(true);
+    expect(isMetaToday(-300)).toBe(true);
   });
 });
 
@@ -56,7 +66,7 @@ describe('capiMood: gordito es el cuerpo, no un estado', () => {
   it(`con ${GORDITO_DAYS} días pasado, la misma acción en gordito`, () => {
     expect(mood({ daysOver: GORDITO_DAYS })).toEqual({ state: 'quieto', gordo: true });
     expect(mood({ daysOver: GORDITO_DAYS, recording: true })).toEqual({ state: 'escucha', gordo: true });
-    expect(mood({ daysOver: 5, overToday: true })).toEqual({ state: 'lleno', gordo: true });
+    expect(mood({ daysOver: 5, metaToday: true })).toEqual({ state: 'enmeta', gordo: true });
     expect(mood({ daysOver: 4, happy: true })).toEqual({ state: 'feliz', gordo: true });
   });
 
@@ -126,7 +136,7 @@ describe('capiBubble', () => {
   });
 
   it('gordito no cambia lo que dicen los demás estados', () => {
-    expect(capiBubble('lleno', ctx({ gordo: true }))).toBe('Uff… estoy lleno. Por hoy, no más comida, ¿sí?');
+    expect(capiBubble('enmeta', ctx({ gordo: true }))).toBe('Meta de hoy cumplida. Si comes algo más, que sea liviano.');
     expect(capiBubble('escucha', ctx({ gordo: true }))).toBe('Te escucho…');
   });
 

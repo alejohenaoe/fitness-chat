@@ -1,23 +1,31 @@
-// GENERADO por scripts/capi-pixels.mjs desde assets/capi/manifest.json — no editar a mano.
+// GENERADO por scripts/capi-pixels.mjs desde assets/capi/v1/manifest.json — no editar a mano.
 // Metro necesita cada require() escrito tal cual, por eso no se leen del manifest en tiempo de ejecución.
 import type { ImageSourcePropType } from 'react-native';
 
 /** Cuadrícula de la caja de Capi (de frente) y escala de los PNG. */
 export const CAPI_GRID = { w: 37, h: 40, pngScale: 8 } as const;
 
+/** Estados de Capi en la barra (y donde se le ve quieto, como Entrar o las cargas). */
 export type CapiState =
   | 'quieto'
   | 'camina'
   | 'feliz'
-  | 'lleno'
+  | 'enmeta'
   | 'saluda'
   | 'escucha'
   | 'escanea'
   | 'piensa'
-  | 'come'
   | 'duerme'
-  | 'preocupa'
+  | 'preocupa';
+
+/** Momentos en el centro de la pantalla, más anchos: Capi a la izquierda y el objeto a la derecha. */
+export type CapiScene =
+  | 'comer'
+  | 'anota'
   | 'meta';
+
+/** Si se cumplen varios estados a la vez, gana el primero (manifest: priority). */
+export const CAPI_PRIORITY: readonly CapiState[] = ['duerme', 'feliz', 'escucha', 'escanea', 'piensa', 'preocupa', 'saluda', 'camina', 'enmeta', 'quieto'];
 
 /** Forma del cuerpo: gordo si lleva varios días pasado de la meta (no es un estado). */
 export type CapiBody = 'normal' | 'gordo';
@@ -36,8 +44,8 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
   normal: {
     quieto: {
       frames: [
-        require('../../../assets/capi/quieto/quieto-1.png'),
-        require('../../../assets/capi/quieto/quieto-2.png'),
+        require('../../../assets/capi/v1/normal/quieto/quieto-1.png'),
+        require('../../../assets/capi/v1/normal/quieto/quieto-2.png'),
       ],
       durationMs: 1300,
       gridW: 37,
@@ -45,10 +53,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     camina: {
       frames: [
-        require('../../../assets/capi/camina/camina-1.png'),
-        require('../../../assets/capi/camina/camina-2.png'),
-        require('../../../assets/capi/camina/camina-3.png'),
-        require('../../../assets/capi/camina/camina-4.png'),
+        require('../../../assets/capi/v1/normal/camina/camina-1.png'),
+        require('../../../assets/capi/v1/normal/camina/camina-2.png'),
+        require('../../../assets/capi/v1/normal/camina/camina-3.png'),
+        require('../../../assets/capi/v1/normal/camina/camina-4.png'),
       ],
       durationMs: 700,
       gridW: 37,
@@ -56,32 +64,30 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     feliz: {
       frames: [
-        require('../../../assets/capi/feliz/feliz-1.png'),
-        require('../../../assets/capi/feliz/feliz-2.png'),
+        require('../../../assets/capi/v1/normal/feliz/feliz-1.png'),
+        require('../../../assets/capi/v1/normal/feliz/feliz-2.png'),
       ],
       durationMs: 600,
       gridW: 37,
       offsetX: 0,
     },
-    lleno: {
+    enmeta: {
       frames: [
-        require('../../../assets/capi/lleno/lleno-1.png'),
-        require('../../../assets/capi/lleno/lleno-2.png'),
-        require('../../../assets/capi/lleno/lleno-3.png'),
-        require('../../../assets/capi/lleno/lleno-4.png'),
-        require('../../../assets/capi/lleno/lleno-5.png'),
-        require('../../../assets/capi/lleno/lleno-6.png'),
+        require('../../../assets/capi/v1/normal/enmeta/enmeta-1.png'),
+        require('../../../assets/capi/v1/normal/enmeta/enmeta-2.png'),
+        require('../../../assets/capi/v1/normal/enmeta/enmeta-3.png'),
+        require('../../../assets/capi/v1/normal/enmeta/enmeta-4.png'),
       ],
-      durationMs: 1500,
+      durationMs: 2400,
       gridW: 37,
       offsetX: 0,
     },
     saluda: {
       frames: [
-        require('../../../assets/capi/saluda/saluda-1.png'),
-        require('../../../assets/capi/saluda/saluda-2.png'),
-        require('../../../assets/capi/saluda/saluda-3.png'),
-        require('../../../assets/capi/saluda/saluda-4.png'),
+        require('../../../assets/capi/v1/normal/saluda/saluda-1.png'),
+        require('../../../assets/capi/v1/normal/saluda/saluda-2.png'),
+        require('../../../assets/capi/v1/normal/saluda/saluda-3.png'),
+        require('../../../assets/capi/v1/normal/saluda/saluda-4.png'),
       ],
       durationMs: 1000,
       gridW: 37,
@@ -89,10 +95,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     escucha: {
       frames: [
-        require('../../../assets/capi/escucha-ondas/escucha-1.png'),
-        require('../../../assets/capi/escucha-ondas/escucha-2.png'),
-        require('../../../assets/capi/escucha-ondas/escucha-3.png'),
-        require('../../../assets/capi/escucha-ondas/escucha-4.png'),
+        require('../../../assets/capi/v1/normal/escucha/escucha-1.png'),
+        require('../../../assets/capi/v1/normal/escucha/escucha-2.png'),
+        require('../../../assets/capi/v1/normal/escucha/escucha-3.png'),
+        require('../../../assets/capi/v1/normal/escucha/escucha-4.png'),
       ],
       durationMs: 1600,
       gridW: 50,
@@ -100,10 +106,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     escanea: {
       frames: [
-        require('../../../assets/capi/escanea/escanea-1.png'),
-        require('../../../assets/capi/escanea/escanea-2.png'),
-        require('../../../assets/capi/escanea/escanea-3.png'),
-        require('../../../assets/capi/escanea/escanea-4.png'),
+        require('../../../assets/capi/v1/normal/escanea/escanea-1.png'),
+        require('../../../assets/capi/v1/normal/escanea/escanea-2.png'),
+        require('../../../assets/capi/v1/normal/escanea/escanea-3.png'),
+        require('../../../assets/capi/v1/normal/escanea/escanea-4.png'),
       ],
       durationMs: 2400,
       gridW: 37,
@@ -111,32 +117,21 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     piensa: {
       frames: [
-        require('../../../assets/capi/piensa/piensa-1.png'),
-        require('../../../assets/capi/piensa/piensa-2.png'),
-        require('../../../assets/capi/piensa/piensa-3.png'),
-        require('../../../assets/capi/piensa/piensa-4.png'),
+        require('../../../assets/capi/v1/normal/piensa/piensa-1.png'),
+        require('../../../assets/capi/v1/normal/piensa/piensa-2.png'),
+        require('../../../assets/capi/v1/normal/piensa/piensa-3.png'),
+        require('../../../assets/capi/v1/normal/piensa/piensa-4.png'),
       ],
       durationMs: 2000,
       gridW: 37,
       offsetX: 0,
     },
-    come: {
-      frames: [
-        require('../../../assets/capi/come/come-1.png'),
-        require('../../../assets/capi/come/come-2.png'),
-        require('../../../assets/capi/come/come-3.png'),
-        require('../../../assets/capi/come/come-4.png'),
-      ],
-      durationMs: 1800,
-      gridW: 37,
-      offsetX: 0,
-    },
     duerme: {
       frames: [
-        require('../../../assets/capi/duerme/duerme-1.png'),
-        require('../../../assets/capi/duerme/duerme-2.png'),
-        require('../../../assets/capi/duerme/duerme-3.png'),
-        require('../../../assets/capi/duerme/duerme-4.png'),
+        require('../../../assets/capi/v1/normal/duerme/duerme-1.png'),
+        require('../../../assets/capi/v1/normal/duerme/duerme-2.png'),
+        require('../../../assets/capi/v1/normal/duerme/duerme-3.png'),
+        require('../../../assets/capi/v1/normal/duerme/duerme-4.png'),
       ],
       durationMs: 3200,
       gridW: 37,
@@ -144,21 +139,12 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     preocupa: {
       frames: [
-        require('../../../assets/capi/preocupa/preocupa-1.png'),
-        require('../../../assets/capi/preocupa/preocupa-2.png'),
-        require('../../../assets/capi/preocupa/preocupa-3.png'),
-        require('../../../assets/capi/preocupa/preocupa-4.png'),
+        require('../../../assets/capi/v1/normal/preocupa/preocupa-1.png'),
+        require('../../../assets/capi/v1/normal/preocupa/preocupa-2.png'),
+        require('../../../assets/capi/v1/normal/preocupa/preocupa-3.png'),
+        require('../../../assets/capi/v1/normal/preocupa/preocupa-4.png'),
       ],
       durationMs: 1200,
-      gridW: 37,
-      offsetX: 0,
-    },
-    meta: {
-      frames: [
-        require('../../../assets/capi/meta/meta-1.png'),
-        require('../../../assets/capi/meta/meta-2.png'),
-      ],
-      durationMs: 600,
       gridW: 37,
       offsetX: 0,
     },
@@ -166,8 +152,8 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
   gordo: {
     quieto: {
       frames: [
-        require('../../../assets/capi/gordito/quieto/quieto-1.png'),
-        require('../../../assets/capi/gordito/quieto/quieto-2.png'),
+        require('../../../assets/capi/v1/gordito/quieto/quieto-1.png'),
+        require('../../../assets/capi/v1/gordito/quieto/quieto-2.png'),
       ],
       durationMs: 1300,
       gridW: 37,
@@ -175,10 +161,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     camina: {
       frames: [
-        require('../../../assets/capi/gordito/camina/camina-1.png'),
-        require('../../../assets/capi/gordito/camina/camina-2.png'),
-        require('../../../assets/capi/gordito/camina/camina-3.png'),
-        require('../../../assets/capi/gordito/camina/camina-4.png'),
+        require('../../../assets/capi/v1/gordito/camina/camina-1.png'),
+        require('../../../assets/capi/v1/gordito/camina/camina-2.png'),
+        require('../../../assets/capi/v1/gordito/camina/camina-3.png'),
+        require('../../../assets/capi/v1/gordito/camina/camina-4.png'),
       ],
       durationMs: 700,
       gridW: 37,
@@ -186,30 +172,30 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     feliz: {
       frames: [
-        require('../../../assets/capi/gordito/feliz/feliz-1.png'),
-        require('../../../assets/capi/gordito/feliz/feliz-2.png'),
+        require('../../../assets/capi/v1/gordito/feliz/feliz-1.png'),
+        require('../../../assets/capi/v1/gordito/feliz/feliz-2.png'),
       ],
       durationMs: 600,
       gridW: 37,
       offsetX: 0,
     },
-    lleno: {
+    enmeta: {
       frames: [
-        require('../../../assets/capi/gordito/lleno/lleno-1.png'),
-        require('../../../assets/capi/gordito/lleno/lleno-2.png'),
-        require('../../../assets/capi/gordito/lleno/lleno-3.png'),
-        require('../../../assets/capi/gordito/lleno/lleno-4.png'),
+        require('../../../assets/capi/v1/gordito/enmeta/enmeta-1.png'),
+        require('../../../assets/capi/v1/gordito/enmeta/enmeta-2.png'),
+        require('../../../assets/capi/v1/gordito/enmeta/enmeta-3.png'),
+        require('../../../assets/capi/v1/gordito/enmeta/enmeta-4.png'),
       ],
-      durationMs: 1000,
+      durationMs: 2400,
       gridW: 37,
       offsetX: 0,
     },
     saluda: {
       frames: [
-        require('../../../assets/capi/gordito/saluda/saluda-1.png'),
-        require('../../../assets/capi/gordito/saluda/saluda-2.png'),
-        require('../../../assets/capi/gordito/saluda/saluda-3.png'),
-        require('../../../assets/capi/gordito/saluda/saluda-4.png'),
+        require('../../../assets/capi/v1/gordito/saluda/saluda-1.png'),
+        require('../../../assets/capi/v1/gordito/saluda/saluda-2.png'),
+        require('../../../assets/capi/v1/gordito/saluda/saluda-3.png'),
+        require('../../../assets/capi/v1/gordito/saluda/saluda-4.png'),
       ],
       durationMs: 1000,
       gridW: 37,
@@ -217,10 +203,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     escucha: {
       frames: [
-        require('../../../assets/capi/gordito/escucha/escucha-1.png'),
-        require('../../../assets/capi/gordito/escucha/escucha-2.png'),
-        require('../../../assets/capi/gordito/escucha/escucha-3.png'),
-        require('../../../assets/capi/gordito/escucha/escucha-4.png'),
+        require('../../../assets/capi/v1/gordito/escucha/escucha-1.png'),
+        require('../../../assets/capi/v1/gordito/escucha/escucha-2.png'),
+        require('../../../assets/capi/v1/gordito/escucha/escucha-3.png'),
+        require('../../../assets/capi/v1/gordito/escucha/escucha-4.png'),
       ],
       durationMs: 1600,
       gridW: 50,
@@ -228,10 +214,10 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     escanea: {
       frames: [
-        require('../../../assets/capi/gordito/escanea/escanea-1.png'),
-        require('../../../assets/capi/gordito/escanea/escanea-2.png'),
-        require('../../../assets/capi/gordito/escanea/escanea-3.png'),
-        require('../../../assets/capi/gordito/escanea/escanea-4.png'),
+        require('../../../assets/capi/v1/gordito/escanea/escanea-1.png'),
+        require('../../../assets/capi/v1/gordito/escanea/escanea-2.png'),
+        require('../../../assets/capi/v1/gordito/escanea/escanea-3.png'),
+        require('../../../assets/capi/v1/gordito/escanea/escanea-4.png'),
       ],
       durationMs: 2400,
       gridW: 37,
@@ -239,32 +225,21 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     piensa: {
       frames: [
-        require('../../../assets/capi/gordito/piensa/piensa-1.png'),
-        require('../../../assets/capi/gordito/piensa/piensa-2.png'),
-        require('../../../assets/capi/gordito/piensa/piensa-3.png'),
-        require('../../../assets/capi/gordito/piensa/piensa-4.png'),
+        require('../../../assets/capi/v1/gordito/piensa/piensa-1.png'),
+        require('../../../assets/capi/v1/gordito/piensa/piensa-2.png'),
+        require('../../../assets/capi/v1/gordito/piensa/piensa-3.png'),
+        require('../../../assets/capi/v1/gordito/piensa/piensa-4.png'),
       ],
       durationMs: 2000,
       gridW: 37,
       offsetX: 0,
     },
-    come: {
-      frames: [
-        require('../../../assets/capi/gordito/come/come-1.png'),
-        require('../../../assets/capi/gordito/come/come-2.png'),
-        require('../../../assets/capi/gordito/come/come-3.png'),
-        require('../../../assets/capi/gordito/come/come-4.png'),
-      ],
-      durationMs: 1800,
-      gridW: 37,
-      offsetX: 0,
-    },
     duerme: {
       frames: [
-        require('../../../assets/capi/gordito/duerme/duerme-1.png'),
-        require('../../../assets/capi/gordito/duerme/duerme-2.png'),
-        require('../../../assets/capi/gordito/duerme/duerme-3.png'),
-        require('../../../assets/capi/gordito/duerme/duerme-4.png'),
+        require('../../../assets/capi/v1/gordito/duerme/duerme-1.png'),
+        require('../../../assets/capi/v1/gordito/duerme/duerme-2.png'),
+        require('../../../assets/capi/v1/gordito/duerme/duerme-3.png'),
+        require('../../../assets/capi/v1/gordito/duerme/duerme-4.png'),
       ],
       durationMs: 3200,
       gridW: 37,
@@ -272,23 +247,142 @@ export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
     },
     preocupa: {
       frames: [
-        require('../../../assets/capi/gordito/preocupa/preocupa-1.png'),
-        require('../../../assets/capi/gordito/preocupa/preocupa-2.png'),
-        require('../../../assets/capi/gordito/preocupa/preocupa-3.png'),
-        require('../../../assets/capi/gordito/preocupa/preocupa-4.png'),
+        require('../../../assets/capi/v1/gordito/preocupa/preocupa-1.png'),
+        require('../../../assets/capi/v1/gordito/preocupa/preocupa-2.png'),
+        require('../../../assets/capi/v1/gordito/preocupa/preocupa-3.png'),
+        require('../../../assets/capi/v1/gordito/preocupa/preocupa-4.png'),
       ],
       durationMs: 1200,
       gridW: 37,
       offsetX: 0,
     },
+  },
+};
+
+export interface CapiSceneAnimation extends CapiAnimation {
+  /** false: se ve una sola vez y se queda en el último cuadro. */
+  loop: boolean;
+  /** Con presentación: los primeros introCount cuadros van una vez en introMs, y el resto en ciclo en loopMs. */
+  introCount: number;
+  introMs: number;
+  loopMs: number;
+}
+
+export const CAPI_SCENES: Record<CapiBody, Record<CapiScene, CapiSceneAnimation>> = {
+  normal: {
+    comer: {
+      frames: [
+        require('../../../assets/capi/v1/normal/comer/comer-1.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-2.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-3.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-4.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-5.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-6.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-7.png'),
+        require('../../../assets/capi/v1/normal/comer/comer-8.png'),
+      ],
+      durationMs: 2600,
+      gridW: 45,
+      offsetX: 0,
+      loop: false,
+      introCount: 0,
+      introMs: 0,
+      loopMs: 2600,
+    },
+    anota: {
+      frames: [
+        require('../../../assets/capi/v1/normal/anota/anota-1.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-2.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-3.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-4.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-5.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-6.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-7.png'),
+        require('../../../assets/capi/v1/normal/anota/anota-8.png'),
+      ],
+      durationMs: 2400,
+      gridW: 45,
+      offsetX: 0,
+      loop: false,
+      introCount: 0,
+      introMs: 0,
+      loopMs: 2400,
+    },
     meta: {
       frames: [
-        require('../../../assets/capi/gordito/meta/meta-1.png'),
-        require('../../../assets/capi/gordito/meta/meta-2.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-1.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-2.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-3.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-4.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-5.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-6.png'),
+        require('../../../assets/capi/v1/normal/meta/meta-7.png'),
       ],
-      durationMs: 600,
-      gridW: 37,
+      durationMs: 2100,
+      gridW: 45,
       offsetX: 0,
+      loop: true,
+      introCount: 3,
+      introMs: 900,
+      loopMs: 1200,
+    },
+  },
+  gordo: {
+    comer: {
+      frames: [
+        require('../../../assets/capi/v1/gordito/comer/comer-1.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-2.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-3.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-4.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-5.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-6.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-7.png'),
+        require('../../../assets/capi/v1/gordito/comer/comer-8.png'),
+      ],
+      durationMs: 2600,
+      gridW: 45,
+      offsetX: 0,
+      loop: false,
+      introCount: 0,
+      introMs: 0,
+      loopMs: 2600,
+    },
+    anota: {
+      frames: [
+        require('../../../assets/capi/v1/gordito/anota/anota-1.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-2.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-3.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-4.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-5.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-6.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-7.png'),
+        require('../../../assets/capi/v1/gordito/anota/anota-8.png'),
+      ],
+      durationMs: 2400,
+      gridW: 45,
+      offsetX: 0,
+      loop: false,
+      introCount: 0,
+      introMs: 0,
+      loopMs: 2400,
+    },
+    meta: {
+      frames: [
+        require('../../../assets/capi/v1/gordito/meta/meta-1.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-2.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-3.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-4.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-5.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-6.png'),
+        require('../../../assets/capi/v1/gordito/meta/meta-7.png'),
+      ],
+      durationMs: 2100,
+      gridW: 45,
+      offsetX: 0,
+      loop: true,
+      introCount: 3,
+      introMs: 900,
+      loopMs: 1200,
     },
   },
 };

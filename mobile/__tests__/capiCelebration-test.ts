@@ -45,7 +45,9 @@ describe('celebrationFor', () => {
 
   it('trofeo al entrar en la franja de 150 kcal (D7)', () => {
     const p = plan({ after: { consumed: 1900, burned: 0 } });
-    expect(p.celebration).toMatchObject({ big: true, meta: true, caption: '¡Meta del día cumplida!', rem: 'Quedan 100 kcal hoy' });
+    expect(p.celebration).toMatchObject({
+      big: true, meta: true, caption: '¡Meta del día cumplida!', rem: 'Quedan 100 kcal hoy', durationMs: CELEBRATION_MS.meta,
+    });
   });
 
   it('sin trofeo si ya estaba en la franja o ya salió hoy', () => {

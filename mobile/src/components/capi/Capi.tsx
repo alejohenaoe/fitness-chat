@@ -4,8 +4,11 @@ import Svg, { Path } from 'react-native-svg';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
-import { CAPI_GRID, CAPI_RUNNER, CAPI_STATES, type CapiBody, type CapiState } from './frames';
-import { CAPI_PALETTE, CAPI_PIXELS } from './pixels';
+import {
+  CAPI_GRID, CAPI_RUNNER, CAPI_SCENES, CAPI_STATES, type CapiAnimation, type CapiBody, type CapiScene,
+  type CapiSceneAnimation, type CapiState,
+} from './frames';
+import { CAPI_PALETTE, CAPI_PIXELS, CAPI_SCENE_PIXELS } from './pixels';
 
 /**
  * Cómo se dibuja Capi (elegido en C.1, opción C, probando en iPhone y Android):
@@ -85,18 +88,18 @@ function framePaths(rows: readonly string[]): Paths {
 }
 
 const pathCache = new Map<string, Paths[]>();
-const pathsOf = (body: CapiBody, state: CapiState) => {
-  const key = `${body}:${state}`;
+const pathsOf = (body: CapiBody, what: { state: CapiState } | { scene: CapiScene }) => {
+  const key = 'state' in what ? `${body}:${what.state}` : `${body}:scene:${what.scene}`;
   let p = pathCache.get(key);
   if (!p) {
-    p = CAPI_PIXELS[body][state].map(framePaths);
+    p = ('state' in what ? CAPI_PIXELS[body][what.state] : CAPI_SCENE_PIXELS[body][what.scene]).map(framePaths);
     pathCache.set(key, p);
   }
   return p;
 };
 
-/** Estados que brillan al celebrar (manifest: `sparkles`); gordito también (V3). */
-const SPARKLING: readonly CapiState[] = ['feliz', 'meta'];
+/** Estados que brillan al celebrar (manifest: `sparkles`); gordito también (V3). La copa ya brilla en sus cuadros. */
+const SPARKLING: readonly CapiState[] = ['feliz'];
 const SPARKLE = '#9CC41F';
 /** Dónde van los dos brillos, en píxeles del dibujo (maqueta, esquina). */
 const SPARKLES = [
@@ -129,10 +132,10 @@ const JUMP_GORDO: JumpSpec = {
   ],
 };
 
-/** Quién salta: feliz y meta; gordito solo en feliz (con el trofeo no salta). */
+/** Quién salta: feliz (gordito, apenas). En la escena de la meta el salto ya viene dibujado. */
 function jumpOf(body: CapiBody, state: CapiState): JumpSpec | null {
-  if (body === 'gordo') return state === 'feliz' ? JUMP_GORDO : null;
-  return state === 'feliz' || state === 'meta' ? JUMP_NORMAL : null;
+  if (state !== 'feliz') return null;
+  return body === 'gordo' ? JUMP_GORDO : JUMP_NORMAL;
 }
 
 /** Salto por pasos; `px` es un píxel del dibujo en puntos, para que caiga en píxeles enteros. */
@@ -173,7 +176,7 @@ export interface CapiProps {
   state: CapiState;
   /** Ancho deseado de la caja en puntos; se ajusta al múltiplo exacto más cercano (ver `capiSize`). */
   width: number;
-  /** Capi gordito: lleva varios días pasado de la meta (otra forma del cuerpo, 1,6 veces más lento). */
+  /** Capi gordito: lleva varios días pasado de la meta (otra forma del cuerpo). */
   gordo?: boolean;
   /** Mostrar solo el primer cuadro y no saltar. */
   paused?: boolean;
@@ -194,12 +197,11 @@ export function Capi({ state, width, gordo = false, paused = false, sparkles, st
   const frame = useFrame(anim.frames.length, anim.durationMs, paused);
   const size = capiSize(width);
   const px = size.k / PixelRatio.get();
-  const drawW = anim.gridW * px;
   const sparkling = sparkles ?? SPARKLING.includes(state);
   const reduceMotion = useReducedMotion();
   const blink = useFrame(sparkling ? 2 : 1, 800, paused);
   const jump = useJump(paused || reduceMotion ? null : jumpOf(body, state), px);
-  const paths = useMemo(() => (size.renderer === 'svg' ? pathsOf(body, state) : null), [size.renderer, body, state]);
+  const paths = useMemo(() => (size.renderer === 'svg' ? pathsOf(body, { state }) : null), [size.renderer, body, state]);
 
   return (
     <View
@@ -207,31 +209,101 @@ export function Capi({ state, width, gordo = false, paused = false, sparkles, st
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Animated.View
-        style={[{ position: 'absolute', top: 0, left: -anim.offsetX * px, width: drawW, height: size.height }, jump]}
-      >
-        {paths ? (
-          <Svg width={drawW} height={size.height} viewBox={`0 0 ${anim.gridW} ${CAPI_GRID.h}`}>
-            {paths[frame].map((p) => (
-              <Path key={p.fill} d={p.d} fill={p.fill} fillOpacity={p.opacity} />
-            ))}
-          </Svg>
-        ) : (
-          // Todos los cuadros cargados y uno encima de otro: al cambiar de cuadro no parpadea.
-          anim.frames.map((src, i) => (
-            <Image
-              key={i}
-              source={src}
-              fadeDuration={0}
-              resizeMethod="scale"
-              resizeMode="stretch"
-              style={{ position: 'absolute', width: drawW, height: size.height, opacity: i === frame ? 1 : 0 }}
-            />
-          ))
-        )}
-      </Animated.View>
+      <Drawing anim={anim} frame={frame} px={px} height={size.height} paths={paths} jump={jump} />
       {sparkling &&
         SPARKLES.map((sp, i) => <Sparkle key={i} x={sp.x} y={sp.y} px={px} visible={blink === i} />)}
+    </View>
+  );
+}
+
+/** El cuadro actual, en PNG (todos cargados, uno encima de otro) o en SVG; corrido `offsetX` a la izquierda. */
+function Drawing({
+  anim, frame, px, height, paths, jump,
+}: {
+  anim: CapiAnimation;
+  frame: number;
+  px: number;
+  height: number;
+  paths: Paths[] | null;
+  jump?: ReturnType<typeof useJump>;
+}) {
+  const drawW = anim.gridW * px;
+  return (
+    <Animated.View style={[{ position: 'absolute', top: 0, left: -anim.offsetX * px, width: drawW, height }, jump]}>
+      {paths ? (
+        <Svg width={drawW} height={height} viewBox={`0 0 ${anim.gridW} ${CAPI_GRID.h}`}>
+          {paths[frame].map((p) => (
+            <Path key={p.fill} d={p.d} fill={p.fill} fillOpacity={p.opacity} />
+          ))}
+        </Svg>
+      ) : (
+        // Todos los cuadros cargados y uno encima de otro: al cambiar de cuadro no parpadea.
+        anim.frames.map((src, i) => (
+          <Image
+            key={i}
+            source={src}
+            fadeDuration={0}
+            resizeMethod="scale"
+            resizeMode="stretch"
+            style={{ position: 'absolute', width: drawW, height, opacity: i === frame ? 1 : 0 }}
+          />
+        ))
+      )}
+    </Animated.View>
+  );
+}
+
+/**
+ * Cuadro actual de una escena: sin ciclo se ve una vez y se queda en el último; con presentación
+ * (meta), los primeros cuadros van una vez y el resto en ciclo. Para empezar de nuevo, `key` distinto.
+ */
+function useSceneFrame(anim: CapiSceneAnimation, paused: boolean) {
+  const [tick, setTick] = useState(0);
+  const n = anim.frames.length;
+  const intro = anim.introCount;
+  const loopCount = n - intro;
+  const inIntro = tick < intro;
+  const finished = !anim.loop && tick >= n - 1;
+
+  useEffect(() => {
+    if (paused || finished || n < 2) return;
+    const ms = inIntro ? anim.introMs / intro : anim.loopMs / loopCount;
+    const t = setTimeout(() => setTick((v) => v + 1), ms);
+    return () => clearTimeout(t);
+  }, [tick, paused, finished, n, inIntro, intro, loopCount, anim.introMs, anim.loopMs]);
+
+  if (paused) return 0;
+  if (!anim.loop) return Math.min(tick, n - 1);
+  return tick < intro ? tick : intro + ((tick - intro) % loopCount);
+}
+
+/**
+ * Un momento en el centro (comer, anotar, la meta). El cuadro es más ancho que Capi: Capi a la
+ * izquierda y el objeto a la derecha, y la caja mide el cuadro entero para centrarlo completo (V1-7).
+ * `width` es el ancho de Capi (37 píxeles del dibujo), igual que en <Capi>, para que tenga el mismo tamaño.
+ */
+export function CapiSceneView({
+  scene, width, gordo = false, paused = false, style,
+}: {
+  scene: CapiScene;
+  width: number;
+  gordo?: boolean;
+  paused?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const body: CapiBody = gordo ? 'gordo' : 'normal';
+  const anim = CAPI_SCENES[body][scene];
+  const frame = useSceneFrame(anim, paused);
+  const size = capiSize(width);
+  const px = size.k / PixelRatio.get();
+  const paths = useMemo(() => (size.renderer === 'svg' ? pathsOf(body, { scene }) : null), [size.renderer, body, scene]);
+  return (
+    <View
+      style={[{ width: (anim.gridW - anim.offsetX) * px, height: size.height }, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Drawing anim={anim} frame={frame} px={px} height={size.height} paths={paths} />
     </View>
   );
 }

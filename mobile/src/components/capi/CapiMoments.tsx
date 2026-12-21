@@ -15,9 +15,9 @@ import Animated, {
 import { selectGordo, useCapi } from '../../stores/useCapi';
 import { useColors } from '../../context/ThemeContext';
 import { CAPI_RUNNER } from './frames';
-import { Capi, CapiRunner, capiSize } from './Capi';
+import { Capi, CapiRunner, CapiSceneView, capiSize } from './Capi';
 
-/** Tamaños de la maqueta (ancho en puntos). */
+/** Tamaños de la maqueta (ancho de Capi en puntos; las escenas son más anchas por el objeto a su derecha). */
 const EAT_W = 120.2;
 const CELEBRATION_W = 138.8;
 const PILL_CAPI_W = 46.2;
@@ -39,8 +39,8 @@ function Eating({ gordo }: { gordo: boolean }) {
       accessibilityLabel={gordo ? 'Capi está comiendo pizza: comida registrada' : 'Capi está comiendo: comida registrada'}
       style={{ position: 'absolute', left: 0, right: 0, top: Math.round(height * LEAD_TOP), alignItems: 'center' }}
     >
-      {/* Gordito come pizza: ya viene en sus cuadros. */}
-      <Capi state="come" gordo={gordo} width={EAT_W} />
+      {/* V1: saca la manzana, la presume, la muerde y mastica, una sola vez (2,6 s). Gordito: pizza. */}
+      <CapiSceneView scene="comer" gordo={gordo} width={EAT_W} />
     </Animated.View>
   );
 }
@@ -181,8 +181,12 @@ function BigCelebration({ gordo }: { gordo: boolean }) {
           {c.caption}
         </Text>
         <Animated.View style={[{ marginTop: 6, marginBottom: 2 }, liftStyle]}>
-          {/* Con el trofeo si se cumplió la meta; gordito lo sostiene sin saltar (Capi.tsx). */}
-          <Capi state={c.meta ? 'meta' : 'feliz'} gordo={gordo} width={CELEBRATION_W} />
+          {/* Meta (V1): recibe y sube la copa una vez y luego salta con ella en ciclo; gordito sin saltar. */}
+          {c.meta ? (
+            <CapiSceneView scene="meta" gordo={gordo} width={CELEBRATION_W} />
+          ) : (
+            <Capi state="feliz" gordo={gordo} width={CELEBRATION_W} />
+          )}
         </Animated.View>
         <Text style={{ fontFamily: 'BarlowCondensed_700Bold', fontSize: 60, lineHeight: 62, color: colors.ink }}>{c.plus}</Text>
         <Text style={{ fontFamily: 'Barlow_600SemiBold', fontSize: 16, color: colors.ink2 }}>{c.rem}</Text>

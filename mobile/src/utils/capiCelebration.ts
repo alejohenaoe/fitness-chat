@@ -5,8 +5,8 @@ import { formatKcal } from './format';
 /** A cuántas kcal o menos de la meta se cumple el día (trofeo). */
 export const META_WINDOW = 150;
 
-/** Cuánto dura cada parte (maqueta). */
-export const CELEBRATION_MS = { eat: 1800, big: 3800, bigExercise: 2600, small: 2800 } as const;
+/** Cuánto dura cada parte (maqueta; V1: comer 2,6 s y la meta 5 s). */
+export const CELEBRATION_MS = { eat: 2600, big: 3800, bigExercise: 2600, meta: 5000, small: 2800 } as const;
 
 export interface CelebrationInput {
   /** Cuántos registros nuevos trae la respuesta (foods_logged / exercises_logged). */
@@ -85,7 +85,13 @@ export function celebrationFor(i: CelebrationInput): CelebrationPlan {
         ? `+${formatKcal(ate)} kcal`
         : `−${formatKcal(burned)} kcal`;
   const rem = newRem >= 0 ? `Quedan ${formatKcal(newRem)} kcal hoy` : `Te pasaste por ${formatKcal(-newRem)} kcal`;
-  const durationMs = exercise ? CELEBRATION_MS.bigExercise : big ? CELEBRATION_MS.big : CELEBRATION_MS.small;
+  const durationMs = exercise
+    ? CELEBRATION_MS.bigExercise
+    : meta
+      ? CELEBRATION_MS.meta
+      : big
+        ? CELEBRATION_MS.big
+        : CELEBRATION_MS.small;
 
   return { lead, celebration: { big, meta, exercise, caption, plus, rem, durationMs } };
 }

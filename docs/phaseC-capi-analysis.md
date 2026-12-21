@@ -264,3 +264,40 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
   - **«Unmatched Route» para siempre.** Una app instalada abre en `fitnesschat:///`, y sin `app/index.tsx` esa ruta no existe: Expo Router muestra su pantalla de error fuera del layout raíz, así que ni `AuthGuard` ni la pantalla animada llegan a montarse. Expo Go entra por otra URL y lo esconde. Arreglo: `app/index.tsx` espera a que la app sepa si hay sesión y manda a Hoy o a Entrar.
   - **La imagen de inicio recortada en un círculo.** Android 12+ mete la imagen en un círculo de unos 192 dp. Arreglo: imagen propia para Android, solo Capi (`brand/splash-icon-android.png`, 400 × 400, generada con `scripts/capi-splash-android.mjs`, todo dentro del círculo), a 192 dp. En Android, la pantalla animada pinta a Capi en ese mismo lugar y hace aparecer «FITNESSCHAT» debajo mientras saluda. En iPhone sigue la imagen completa.
 - **Segundo APK, verificado en el teléfono Android (2026-12-21):** abre en Entrar, sin error; en la imagen nativa Capi se ve completo; medido en la grabación, Capi no se mueve ni cambia de tamaño al pasar de la nativa a la animada; «FITNESSCHAT» aparece en 0,3 s y la pantalla se va hacia Entrar a los 2,6 s; sin errores en el registro del sistema. El saludo se ve unos 0,6 s porque la nativa tarda en soltarse; se deja así (aprobado).
+
+## 15. Capi V1 (2026-12-21): análisis y V1.a
+
+**Qué trae la V1** (`assets/capi/v1/`, bloqueada, no se edita):
+- **Capi normal:** los 9 estados que ya existían son idénticos píxel por píxel. Por eso la pantalla de inicio, el ícono y Entrar no cambian.
+- **Gordito:** cambian camina (brazos pegados al cuerpo), feliz-2, saluda, escanea y escucha.
+- **Estado nuevo:** «en la meta» (ojitos de perrito), que reemplaza a «lleno».
+- **Escenas más anchas** (45 × 40, Capi a la izquierda y el objeto a la derecha, `anchorLeft`):
+  - comer: 8 cuadros, 2,6 s;
+  - anota: 8 cuadros, 2,4 s;
+  - meta: 3 cuadros de presentación en 0,9 s y luego 4 en ciclo de 1,2 s.
+- **Corredor:** sigue en `runner/` y `runner-gordito/`, fuera de `v1/`.
+
+**Decisiones aprobadas (V1-1 a V1-9):**
+1. **Velocidad de gordito:** el manifest dice «1,6 veces más lento». Se mantiene la decisión del 2026-12-19: cada cuadro dura lo mismo que en el normal, también en las escenas. Como la V1 no se edita, la regla va en el script.
+2. **Prioridad:** la de la V1, con durmiendo primero. Solo choca con «sin conexión» tras 3 minutos sin tocar.
+3. **«En la meta»:** quedan 150 kcal o menos, incluido pasarse.
+4. **Pasarse de golpe con un registro:** Capi come y no hay celebración.
+5. **Comida con la meta ya cumplida:** «lo anota» con su texto, sin píldora ni celebración. El ejercicio sigue igual.
+6. **La meta:** dura 5 s; el salto ya viene en los cuadros.
+7. **Escenas anchas:** se centra el dibujo completo.
+8. **Aviso sobre el campo de escritura:** se guarda en el teléfono, sin servidor. El interruptor viene encendido. Mientras se ve el aviso, se esconde Capi de la barra.
+9. **Nombre del interruptor:** «Recordarme cuando cumplí la meta».
+
+**V1.a (hecho):**
+- **`scripts/capi-pixels.mjs`:**
+  - Lee `v1/manifest.json` y normaliza las rutas (`../runner/…`).
+  - Genera `CAPI_STATES` (10 estados), `CAPI_SCENES` (comer, anota, meta, con `loop`, `introCount`, `introMs` y `loopMs`), `CAPI_PRIORITY`, `CAPI_SCENE_PIXELS` y el corredor gordito desde `runnerGordito`.
+  - Comprueba que los dos cuerpos tengan los mismos nombres y el mismo número de cuadros, y que la presentación más el ciclo sean los cuadros en orden.
+  - Resultado: 118 cuadros y 24 colores, todos 8× exactos.
+- **`Capi.tsx`:**
+  - `<CapiSceneView>` reproduce las escenas: sin ciclo, una vez y se queda en el último cuadro; con presentación, primero la presentación y luego el ciclo.
+  - Su ancho es el de Capi (37), para que tenga el mismo tamaño que en `<Capi>`, y la caja mide el cuadro entero.
+  - El dibujo (PNG o SVG) se comparte con `<Capi>`. La meta ya no salta por código ni lleva brillos por código.
+- **`capiMood`:** sigue el orden de `CAPI_PRIORITY`; `metaToday` sale de `isMetaToday(remaining)` (≤ 150).
+- **Textos y duraciones:** burbuja de «en la meta»; `CELEBRATION_MS.eat` 2600 y `CELEBRATION_MS.meta` 5000.
+- **Pruebas:** 36, con prioridad de la V1, franja de la meta y duración de la meta.
