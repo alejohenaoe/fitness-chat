@@ -202,7 +202,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 6. Other screens | ✅ (antes del 2026-12-14) | ✅ 2026-12-14 | ✅ 2026-12-14 | #24 |
 | 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
 | 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ☐ | ☐ | |
-| C. Capi (mascot) | ✅ 2026-12-18 (`docs/phaseC-capi-analysis.md`) | ✅ 2026-12-21 | ✅ 2026-12-21 (Expo Go en iPhone y Android; APK en Android; ícono y pantalla de inicio en iPhone, en la Fase 9) | |
+| C. Capi (mascot) | ✅ 2026-12-18 (`docs/phaseC-capi-analysis.md`) | ✅ 2026-12-21 | ✅ 2026-12-21 (Expo Go en iPhone y Android; APK en Android; ícono y pantalla de inicio en iPhone, en la Fase 9) | #30 |
 | 9. Release | ☐ | ☐ | ☐ | |
 
 > Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.
