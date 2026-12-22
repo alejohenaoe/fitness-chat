@@ -23,6 +23,8 @@ import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
 import { useAppStore } from '../src/stores/useAppStore';
 import { Toaster } from '../src/components/Toaster';
 import { BootOffline, ConnectionWatcher, SessionExpiredDialog } from '../src/components/AppStatus';
+// Fase C.5: mantiene la pantalla de inicio nativa hasta que la animada esté pintada.
+import { AnimatedSplash } from '../src/components/capi/AnimatedSplash';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -69,6 +71,7 @@ function ThemedNavigation({ children }: { children: React.ReactNode }) {
 
 export default function RootLayout() {
   const initAuth = useAppStore((s) => s.initAuth);
+  const initialized = useAppStore((s) => s.initialized);
 
   const [fontsLoaded] = useFonts({
     Barlow_400Regular,
@@ -99,6 +102,8 @@ export default function RootLayout() {
             <Toaster />
             <ConnectionWatcher />
             <SessionExpiredDialog />
+            {/* Pantalla de inicio animada: Capi saluda y se va cuando ya se sabe si hay sesión. */}
+            <AnimatedSplash ready={initialized} />
           </ThemedNavigation>
         </ThemeProvider>
       </QueryClientProvider>

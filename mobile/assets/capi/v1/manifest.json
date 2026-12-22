@@ -1,0 +1,438 @@
+{
+  "name": "Capi",
+  "designVersion": "V1",
+  "lockedAt": "2026-12-21",
+  "pixelGrid": [
+    37,
+    40
+  ],
+  "scale": 8,
+  "note": "Pixel art: escalar en múltiplos enteros y sin suavizado. Cada cuadro dura duration_ms / número de cuadros. Si un cuadro es más ancho que 37, ver offsetX (px a 8× que hay que correr la imagen a la izquierda) o anchorLeft (Capi a la izquierda y el objeto a la derecha).",
+  "priority": [
+    "duerme",
+    "feliz",
+    "escucha",
+    "escanea",
+    "piensa",
+    "preocupa",
+    "saluda",
+    "camina",
+    "enmeta",
+    "quieto"
+  ],
+  "gorditoRule": "Si lleva 3 días seguidos o más pasado de la meta, se usa la versión de gordito/ del mismo estado o escena; todo 1,6 veces más lento.",
+  "states": {
+    "quieto": {
+      "frames": [
+        "normal/quieto/quieto-1.png",
+        "normal/quieto/quieto-2.png"
+      ],
+      "duration_ms": 1300,
+      "loop": true,
+      "when": "Estado normal."
+    },
+    "camina": {
+      "frames": [
+        "normal/camina/camina-1.png",
+        "normal/camina/camina-2.png",
+        "normal/camina/camina-3.png",
+        "normal/camina/camina-4.png"
+      ],
+      "duration_ms": 700,
+      "loop": true,
+      "when": "Al cambiar de pestaña y en las cargas."
+    },
+    "feliz": {
+      "frames": [
+        "normal/feliz/feliz-1.png",
+        "normal/feliz/feliz-2.png"
+      ],
+      "duration_ms": 600,
+      "loop": true,
+      "when": "2,6 s después de registrar algo; salta.",
+      "jump": "0→-8→-16→-8→0 px (en 40), ciclo 1,2 s"
+    },
+    "enmeta": {
+      "frames": [
+        "normal/enmeta/enmeta-1.png",
+        "normal/enmeta/enmeta-2.png",
+        "normal/enmeta/enmeta-3.png",
+        "normal/enmeta/enmeta-4.png"
+      ],
+      "duration_ms": 2400,
+      "loop": true,
+      "when": "Ya se cumplió la meta de hoy (reemplaza a «lleno»). Ojitos de perrito."
+    },
+    "saluda": {
+      "frames": [
+        "normal/saluda/saluda-1.png",
+        "normal/saluda/saluda-2.png",
+        "normal/saluda/saluda-3.png",
+        "normal/saluda/saluda-4.png"
+      ],
+      "duration_ms": 1000,
+      "loop": true,
+      "when": "Al entrar y al despertarlo."
+    },
+    "escucha": {
+      "frames": [
+        "normal/escucha/escucha-1.png",
+        "normal/escucha/escucha-2.png",
+        "normal/escucha/escucha-3.png",
+        "normal/escucha/escucha-4.png"
+      ],
+      "duration_ms": 1600,
+      "loop": true,
+      "when": "Mientras se graba una nota de voz.",
+      "frameSize": [
+        400,
+        320
+      ],
+      "offsetX": 104
+    },
+    "escanea": {
+      "frames": [
+        "normal/escanea/escanea-1.png",
+        "normal/escanea/escanea-2.png",
+        "normal/escanea/escanea-3.png",
+        "normal/escanea/escanea-4.png"
+      ],
+      "duration_ms": 2400,
+      "loop": true,
+      "when": "Mientras se lee una etiqueta."
+    },
+    "piensa": {
+      "frames": [
+        "normal/piensa/piensa-1.png",
+        "normal/piensa/piensa-2.png",
+        "normal/piensa/piensa-3.png",
+        "normal/piensa/piensa-4.png"
+      ],
+      "duration_ms": 2000,
+      "loop": true,
+      "when": "Mientras la IA responde o transcribe."
+    },
+    "duerme": {
+      "frames": [
+        "normal/duerme/duerme-1.png",
+        "normal/duerme/duerme-2.png",
+        "normal/duerme/duerme-3.png",
+        "normal/duerme/duerme-4.png"
+      ],
+      "duration_ms": 3200,
+      "loop": true,
+      "when": "De noche o tras un rato sin usar la app."
+    },
+    "preocupa": {
+      "frames": [
+        "normal/preocupa/preocupa-1.png",
+        "normal/preocupa/preocupa-2.png",
+        "normal/preocupa/preocupa-3.png",
+        "normal/preocupa/preocupa-4.png"
+      ],
+      "duration_ms": 1200,
+      "loop": true,
+      "when": "Sin conexión o si algo falla."
+    }
+  },
+  "gordito": {
+    "states": {
+      "quieto": {
+        "frames": [
+          "gordito/quieto/quieto-1.png",
+          "gordito/quieto/quieto-2.png"
+        ],
+        "duration_ms": 2080,
+        "loop": true,
+        "when": "Estado normal."
+      },
+      "camina": {
+        "frames": [
+          "gordito/camina/camina-1.png",
+          "gordito/camina/camina-2.png",
+          "gordito/camina/camina-3.png",
+          "gordito/camina/camina-4.png"
+        ],
+        "duration_ms": 1120,
+        "loop": true,
+        "when": "Al cambiar de pestaña y en las cargas."
+      },
+      "feliz": {
+        "frames": [
+          "gordito/feliz/feliz-1.png",
+          "gordito/feliz/feliz-2.png"
+        ],
+        "duration_ms": 960,
+        "loop": true,
+        "when": "2,6 s después de registrar algo; salta.",
+        "jump": "3 px (en 40) gordito; 0→-8→-16→-8→0 px normal, ciclo 1,2 s"
+      },
+      "enmeta": {
+        "frames": [
+          "gordito/enmeta/enmeta-1.png",
+          "gordito/enmeta/enmeta-2.png",
+          "gordito/enmeta/enmeta-3.png",
+          "gordito/enmeta/enmeta-4.png"
+        ],
+        "duration_ms": 3840,
+        "loop": true,
+        "when": "Ya se cumplió la meta de hoy (reemplaza a «lleno»). Ojitos de perrito."
+      },
+      "saluda": {
+        "frames": [
+          "gordito/saluda/saluda-1.png",
+          "gordito/saluda/saluda-2.png",
+          "gordito/saluda/saluda-3.png",
+          "gordito/saluda/saluda-4.png"
+        ],
+        "duration_ms": 1600,
+        "loop": true,
+        "when": "Al entrar y al despertarlo."
+      },
+      "escucha": {
+        "frames": [
+          "gordito/escucha/escucha-1.png",
+          "gordito/escucha/escucha-2.png",
+          "gordito/escucha/escucha-3.png",
+          "gordito/escucha/escucha-4.png"
+        ],
+        "duration_ms": 2560,
+        "loop": true,
+        "when": "Mientras se graba una nota de voz.",
+        "frameSize": [
+          400,
+          320
+        ],
+        "offsetX": 104
+      },
+      "escanea": {
+        "frames": [
+          "gordito/escanea/escanea-1.png",
+          "gordito/escanea/escanea-2.png",
+          "gordito/escanea/escanea-3.png",
+          "gordito/escanea/escanea-4.png"
+        ],
+        "duration_ms": 3840,
+        "loop": true,
+        "when": "Mientras se lee una etiqueta."
+      },
+      "piensa": {
+        "frames": [
+          "gordito/piensa/piensa-1.png",
+          "gordito/piensa/piensa-2.png",
+          "gordito/piensa/piensa-3.png",
+          "gordito/piensa/piensa-4.png"
+        ],
+        "duration_ms": 3200,
+        "loop": true,
+        "when": "Mientras la IA responde o transcribe."
+      },
+      "duerme": {
+        "frames": [
+          "gordito/duerme/duerme-1.png",
+          "gordito/duerme/duerme-2.png",
+          "gordito/duerme/duerme-3.png",
+          "gordito/duerme/duerme-4.png"
+        ],
+        "duration_ms": 5120,
+        "loop": true,
+        "when": "De noche o tras un rato sin usar la app."
+      },
+      "preocupa": {
+        "frames": [
+          "gordito/preocupa/preocupa-1.png",
+          "gordito/preocupa/preocupa-2.png",
+          "gordito/preocupa/preocupa-3.png",
+          "gordito/preocupa/preocupa-4.png"
+        ],
+        "duration_ms": 1920,
+        "loop": true,
+        "when": "Sin conexión o si algo falla."
+      }
+    },
+    "scenes": {
+      "comer": {
+        "frames": [
+          "gordito/comer/comer-1.png",
+          "gordito/comer/comer-2.png",
+          "gordito/comer/comer-3.png",
+          "gordito/comer/comer-4.png",
+          "gordito/comer/comer-5.png",
+          "gordito/comer/comer-6.png",
+          "gordito/comer/comer-7.png",
+          "gordito/comer/comer-8.png"
+        ],
+        "duration_ms": 4160,
+        "loop": false,
+        "when": "Al registrar una comida (meta sin cumplir), antes de la celebración. Una sola vez. Gordito: pizza.",
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true
+      },
+      "anota": {
+        "frames": [
+          "gordito/anota/anota-1.png",
+          "gordito/anota/anota-2.png",
+          "gordito/anota/anota-3.png",
+          "gordito/anota/anota-4.png",
+          "gordito/anota/anota-5.png",
+          "gordito/anota/anota-6.png",
+          "gordito/anota/anota-7.png",
+          "gordito/anota/anota-8.png"
+        ],
+        "duration_ms": 3840,
+        "loop": false,
+        "when": "Al registrar una comida con la meta ya cumplida: sostiene la libreta (espiral arriba), le pone el sello, la voltea y la muestra. Una sola vez. Texto: «Anotado. Meta de hoy cumplida.» Sin celebración.",
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true
+      },
+      "meta": {
+        "frames": [
+          "gordito/meta/meta-1.png",
+          "gordito/meta/meta-2.png",
+          "gordito/meta/meta-3.png",
+          "gordito/meta/meta-4.png",
+          "gordito/meta/meta-5.png",
+          "gordito/meta/meta-6.png",
+          "gordito/meta/meta-7.png"
+        ],
+        "duration_ms": 3360,
+        "loop": true,
+        "when": "Celebración grande al quedar a 150 kcal o menos de la meta. Presentación una vez (3 cuadros) y luego ciclo (4 cuadros) mientras dura la celebración (5 s).",
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true,
+        "intro": [
+          "gordito/meta/meta-1.png",
+          "gordito/meta/meta-2.png",
+          "gordito/meta/meta-3.png"
+        ],
+        "loopFrames": [
+          "gordito/meta/meta-4.png",
+          "gordito/meta/meta-5.png",
+          "gordito/meta/meta-6.png",
+          "gordito/meta/meta-7.png"
+        ],
+        "introMs": 1440,
+        "loopMs": 1920
+      }
+    }
+  },
+  "scenes": {
+    "comer": {
+      "frames": [
+        "normal/comer/comer-1.png",
+        "normal/comer/comer-2.png",
+        "normal/comer/comer-3.png",
+        "normal/comer/comer-4.png",
+        "normal/comer/comer-5.png",
+        "normal/comer/comer-6.png",
+        "normal/comer/comer-7.png",
+        "normal/comer/comer-8.png"
+      ],
+      "duration_ms": 2600,
+      "loop": false,
+      "when": "Al registrar una comida (meta sin cumplir), antes de la celebración. Una sola vez. Gordito: pizza.",
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true
+    },
+    "anota": {
+      "frames": [
+        "normal/anota/anota-1.png",
+        "normal/anota/anota-2.png",
+        "normal/anota/anota-3.png",
+        "normal/anota/anota-4.png",
+        "normal/anota/anota-5.png",
+        "normal/anota/anota-6.png",
+        "normal/anota/anota-7.png",
+        "normal/anota/anota-8.png"
+      ],
+      "duration_ms": 2400,
+      "loop": false,
+      "when": "Al registrar una comida con la meta ya cumplida: sostiene la libreta (espiral arriba), le pone el sello, la voltea y la muestra. Una sola vez. Texto: «Anotado. Meta de hoy cumplida.» Sin celebración.",
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true
+    },
+    "meta": {
+      "frames": [
+        "normal/meta/meta-1.png",
+        "normal/meta/meta-2.png",
+        "normal/meta/meta-3.png",
+        "normal/meta/meta-4.png",
+        "normal/meta/meta-5.png",
+        "normal/meta/meta-6.png",
+        "normal/meta/meta-7.png"
+      ],
+      "duration_ms": 2100,
+      "loop": true,
+      "when": "Celebración grande al quedar a 150 kcal o menos de la meta. Presentación una vez (3 cuadros) y luego ciclo (4 cuadros) mientras dura la celebración (5 s).",
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true,
+      "intro": [
+        "normal/meta/meta-1.png",
+        "normal/meta/meta-2.png",
+        "normal/meta/meta-3.png"
+      ],
+      "loopFrames": [
+        "normal/meta/meta-4.png",
+        "normal/meta/meta-5.png",
+        "normal/meta/meta-6.png",
+        "normal/meta/meta-7.png"
+      ],
+      "introMs": 900,
+      "loopMs": 1200
+    }
+  },
+  "runner": {
+    "frames": [
+      "../runner/runner-1.png",
+      "../runner/runner-2.png",
+      "../runner/runner-3.png",
+      "../runner/runner-4.png",
+      "../runner/runner-5.png",
+      "../runner/runner-6.png"
+    ],
+    "duration_ms": 600,
+    "crossMs": 1800
+  },
+  "runnerGordito": {
+    "frames": [
+      "../runner-gordito/runner-1.png",
+      "../runner-gordito/runner-2.png",
+      "../runner-gordito/runner-3.png",
+      "../runner-gordito/runner-4.png",
+      "../runner-gordito/runner-5.png",
+      "../runner-gordito/runner-6.png"
+    ],
+    "duration_ms": 960,
+    "crossMs": 2900,
+    "bob": "4 px (en 268) cada medio ciclo"
+  },
+  "peek": {
+    "state": "enmeta",
+    "when": "Al empezar a escribir en modo Registrar con la meta cumplida, una vez al día, si el interruptor de Perfil está encendido. Se sienta sobre el borde del campo, junto a enviar; se queda mientras haya texto; se baja al enviar o borrar. No frena el envío.",
+    "text": "Meta de hoy cumplida. Si comes algo más, que sea liviano.",
+    "bubbleMs": 5000,
+    "enterMs": 550,
+    "exitMs": 400
+  },
+  "bubbles": {
+    "enmeta": "Meta de hoy cumplida. Si comes algo más, que sea liviano."
+  }
+}

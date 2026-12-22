@@ -9,7 +9,7 @@ import { ON_VOLT } from '../theme/colors';
 
 const DURATION = 2400;
 // En Android el aviso va abajo, encima de la barra de pestañas y del campo del chat (maquetas).
-const TAB_BAR = 62;
+const TAB_BAR = 68; // incluye el hueco de Capi (TabBar.tsx)
 const ABOVE_INPUT = 76;
 
 /**

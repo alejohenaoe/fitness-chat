@@ -12,6 +12,10 @@ import { useColors } from '../../context/ThemeContext';
 import { useAndroidBack } from '../../hooks/useAndroidBack';
 import { ON_VOLT } from '../../theme/colors';
 import { PLACEHOLDERS } from './constants';
+import { useCapi } from '../../stores/useCapi';
+import { selectCanPeek, useCapiPrefs } from '../../stores/useCapiPrefs';
+import { useMetaToday } from '../../hooks/useMetaToday';
+import { CapiPeek } from '../capi/CapiPeek';
 
 const MODES: { key: InputMode; label: string }[] = [
   { key: 'register', label: 'Registrar' },
@@ -83,9 +87,12 @@ export function ChatInput({
   const [reviewing, setReviewing] = useState(false);
   const [scanError, setScanError] = useState<ScanError | null>(null);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
+  const { metaToday } = useMetaToday();
+  const canPeek = useCapiPrefs(selectCanPeek);
 
   const transcribe = async (uri: string) => {
     setTranscribing(true);
+    useCapi.getState().setTranscribing(true);
     try {
       const form = new FormData();
       form.append('audio', { uri, type: 'audio/x-m4a', name: 'nota.m4a' } as unknown as Blob);
@@ -98,12 +105,33 @@ export function ChatInput({
     } catch (e) {
       const status = (e as AxiosError)?.response?.status;
       voice.setError(status === 422 ? 'empty' : status === 429 ? 'limit' : 'failed');
+      // "No se escuchó nada" no es un fallo; el límite y los errores sí preocupan a Capi.
+      if (status !== 422) useCapi.getState().reportError();
     } finally {
       setTranscribing(false);
+      useCapi.getState().setTranscribing(false);
     }
   };
 
   const voice = useVoiceRecorder(transcribe);
+
+  // Capi escucha mientras se graba.
+  useEffect(() => {
+    useCapi.getState().setRecording(voice.recording);
+  }, [voice.recording]);
+  useEffect(
+    () => () => {
+      useCapi.getState().setRecording(false);
+      useCapi.getState().setTranscribing(false);
+      useCapi.getState().hidePeek();
+    },
+    [],
+  );
+
+  // Capi sobre el campo (V1): se baja al enviar o borrar el texto, y si se cambia a Preguntar.
+  useEffect(() => {
+    if (!value.trim() || mode !== 'register') useCapi.getState().hidePeek();
+  }, [value, mode]);
 
   // Android: atrás mientras se graba cancela la nota de voz (como la ✕).
   useAndroidBack(() => {
@@ -317,6 +345,7 @@ export function ChatInput({
         className="flex-row items-center gap-1.5 rounded-[24px] border border-line bg-card"
         style={{ paddingHorizontal: 5, paddingVertical: 5 }}
       >
+        <CapiPeek />
         {onScan && (
           <Pressable
             onPress={openScanSheet}
@@ -347,7 +376,14 @@ export function ChatInput({
             multiline
             value={value}
             onChangeText={(t) => {
+              // Al escribir la primera letra en Registrar con la meta cumplida, una vez al día (V1).
+              if (!value.trim() && t.trim() && mode === 'register' && metaToday && canPeek) {
+                useCapiPrefs.getState().markPeekShown();
+                useCapi.getState().showPeek();
+              }
               setValue(t);
+              // Escribir también cuenta para que Capi no se duerma.
+              useCapi.getState().touch();
               if (voice.error) voice.setError(null);
             }}
             placeholder={PLACEHOLDERS[mode]}

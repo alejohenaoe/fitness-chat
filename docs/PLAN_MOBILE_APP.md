@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0 a 7 completadas** (2026-12-15) — siguiente: Fase 9 (publicación); la Fase 8 puede ir en paralelo
+> Status: **Fases 0 a 7 completadas** (2026-12-15) — Fase 8 en curso; Fase C (Capi, la mascota) implementada y verificada el 2026-12-21, pendiente de merge; después, Fase 9 (publicación)
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -148,9 +148,27 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 - The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
 - This phase can run in parallel with Phases 4–7 once Phase 2 is done, because it doesn't touch the apps.
 
+## Phase C: Capi, the mascot (added 2026-12-18)
+
+*Goal: Capi, the pixel-art capybara designed in the mockups, lives in the real app and reacts to what the user does.*
+
+> **Spec: `docs/capi.md`.** Assets in `mobile/assets/capi/`: `v1/` (Capi V1, locked 2026-12-21), `runner/`, `runner-gordito/` and `brand/` (icon and splash).
+> **Analysis: `docs/phaseC-capi-analysis.md`** (approved 2026-12-18, all recommendations): findings, files in scope, risks and the decisions to approve.
+
+- **Analysis:** go through `mobile/` (the chat screen, the totals and goal logic, the voice and scan flows, the offline handling) and decide how to animate the frames, where each state's data comes from, and what the backend is missing (for example "several days over the goal" or streaks).
+- **Steps, each with its own gate:**
+  1. C.1 A `<Capi state="…" />` component that plays a state's frames, crisp and without smoothing.
+  2. C.2 The companion with the priority rules and the speech bubble (moved to the center of the tab bar, between Progreso and Diario).
+  3. C.3 The special moments: eating, running, the big and small celebrations, the trophy, the empty state and the fly-up.
+  4. C.4 "Capi está pensando…", the sign-in screen (waving) and the loading screens.
+  5. C.5 The icon (option A) and the splash screen (option 1) in `app.json`, with the animated screen after loading. Checked on Android with an EAS preview APK; the iPhone check waits for Phase 9.
+  6. V1 (2026-12-21) Migration to Capi V1: "en la meta" replaces "lleno", wide scenes (eating, noting it down, the trophy in two parts), the nudge above the text field with its switch in Perfil, and cleanup of the old assets (analysis section 15).
+- It does not change the API. If streaks or "days over" need the backend, that becomes its own small step with contract tests.
+- It can go before or after Phase 8; it must be done before Phase 9 because the icon and splash ship with the release.
+
 ## Phase 9: Release
 
-- EAS builds, app icons and splash screen.
+- EAS builds (the icon and splash screen are set up in Phase C, step C.5).
 - Privacy policy (the app handles health data), store listings.
 - Apple Developer account (USD 99/year) and Google Play account (USD 25 one-time).
 - TestFlight and Google Play internal testing with real users, then submission.
@@ -165,7 +183,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 ## Order
 
 ```
-0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 9
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → C → 9
              └──────── 8 (in parallel, any time after 2)
 ```
 
@@ -184,6 +202,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 6. Other screens | ✅ (antes del 2026-12-14) | ✅ 2026-12-14 | ✅ 2026-12-14 | #24 |
 | 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
 | 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ☐ | ☐ | |
+| C. Capi (mascot) | ✅ 2026-12-18 (`docs/phaseC-capi-analysis.md`) | ✅ 2026-12-21 | ✅ 2026-12-21 (Expo Go en iPhone y Android; APK en Android; ícono y pantalla de inicio en iPhone, en la Fase 9) | #30 |
 | 9. Release | ☐ | ☐ | ☐ | |
 
 > Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.
