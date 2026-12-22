@@ -427,6 +427,63 @@ def _usage_from_response(response) -> dict:
     }
 
 
+# Si la respuesta de la IA no se puede leer, el usuario ve uno de estos textos y nunca el texto crudo (Fase 8.5).
+_CHAT_UNREADABLE = {
+    "truncated": "Tu mensaje tenía muchas cosas y no alcancé a procesarlo todo. ¿Me lo mandas en dos partes?",
+    "invalid_json": "No pude procesar tu mensaje. ¿Me lo repites?",
+}
+_SCAN_UNREADABLE = {
+    "truncated": "No alcancé a leer toda la etiqueta. Intenta de nuevo.",
+    "invalid_json": "No pude leer la etiqueta. Intenta tomar una foto más clara.",
+}
+
+
+def _strip_fences(raw: str) -> str:
+    raw = (raw or "").strip()
+    if raw.startswith("```json"):
+        raw = raw[7:]
+    if raw.startswith("```"):
+        raw = raw[3:]
+    if raw.endswith("```"):
+        raw = raw[:-3]
+    return raw.strip()
+
+
+def _loads_object(text: str):
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _parse_ai_json(raw, finish_reason, unreadable: dict, model: str = ""):
+    """Lee el JSON de la IA. Devuelve (resultado, status).
+
+    Si sobra texto alrededor de un JSON completo, se rescata el JSON. Si no se puede leer (p. ej. la respuesta se
+    cortó por el límite de tokens: los 7 casos de jul–oct 2026), el mensaje es un texto claro y no se registra nada.
+    """
+    text = _strip_fences(raw)
+    parsed = _loads_object(text)
+    if parsed is None and "{" in text:
+        parsed = _loads_object(text[text.find("{"):text.rfind("}") + 1])
+        if parsed is not None:
+            logger.info("ai_json_recovered %s", json.dumps({"model": model, "chars": len(text)}))
+    if parsed is not None:
+        return parsed, "ok"
+    status = "truncated" if finish_reason == "length" else "invalid_json"
+    logger.warning("ai_unreadable_response %s", json.dumps(
+        {"model": model, "status": status, "finish_reason": finish_reason, "chars": len(text),
+         "start": text[:300], "end": text[-200:]}, ensure_ascii=False))
+    return {
+        "message": unreadable[status],
+        "extracted_foods": [],
+        "extracted_exercises": [],
+        "message_type": "text",
+        "daily_analysis": _default_daily_analysis(),
+    }, status
+
+
 def _is_silence_hallucination(text: str) -> bool:
     normalized = re.sub(r"[^\w\s]", "", text.lower()).strip()
     normalized = re.sub(r"\s+", " ", normalized)
@@ -542,27 +599,10 @@ class AIService:
                 "daily_analysis": _default_daily_analysis(),
             })
 
-        # Limpiar posibles bloques markdown que el modelo anada
-        raw = raw.strip()
-        if raw.startswith("```json"):
-            raw = raw[7:]
-        if raw.startswith("```"):
-            raw = raw[3:]
-        if raw.endswith("```"):
-            raw = raw[:-3]
-        raw = raw.strip()
-
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            status = "invalid_json"
-            parsed = {
-                "message": raw,
-                "extracted_foods": [],
-                "extracted_exercises": [],
-                "message_type": "text",
-                "daily_analysis": _default_daily_analysis(),
-            }
+        finish_reason = getattr(response.choices[0], "finish_reason", None) if not last_error else None
+        parsed, parse_status = _parse_ai_json(raw, finish_reason, _CHAT_UNREADABLE, used_model)
+        if parse_status != "ok":
+            status = parse_status
         self.last_usage = {
             "model": used_model,
             "status": status,
@@ -652,26 +692,10 @@ class AIService:
                 "daily_analysis": _default_daily_analysis(),
             })
 
-        raw = raw.strip()
-        if raw.startswith("```json"):
-            raw = raw[7:]
-        if raw.startswith("```"):
-            raw = raw[3:]
-        if raw.endswith("```"):
-            raw = raw[:-3]
-        raw = raw.strip()
-
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError:
-            status = "invalid_json"
-            parsed = {
-                "message": raw,
-                "extracted_foods": [],
-                "extracted_exercises": [],
-                "message_type": "text",
-                "daily_analysis": _default_daily_analysis(),
-            }
+        finish_reason = getattr(response.choices[0], "finish_reason", None) if response is not None else None
+        parsed, parse_status = _parse_ai_json(raw, finish_reason, _SCAN_UNREADABLE, _VISION_MODEL)
+        if parse_status != "ok":
+            status = parse_status
         self.last_usage = {
             "model": _VISION_MODEL,
             "status": status,

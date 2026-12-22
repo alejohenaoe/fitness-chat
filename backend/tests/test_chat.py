@@ -246,12 +246,12 @@ _USAGE = {
 }
 
 
-def _groq_response(content, usage=None):
+def _groq_response(content, usage=None, finish_reason="stop"):
     from types import SimpleNamespace
     from groq.types import CompletionUsage
     usage = usage or {"prompt_tokens": 2400, "completion_tokens": 300, "total_tokens": 2700}
     return SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content), finish_reason=finish_reason)],
         usage=CompletionUsage.construct(**usage),
     )
 
@@ -407,9 +407,11 @@ class AIServiceUsageTests(TestCase):
 
     def test_invalid_json_is_flagged(self, mock_groq):
         mock_groq.return_value.chat.completions.create.return_value = _groq_response("esto no es json")
-        ai, result = self._process()
+        with patch("apps.ai.service.logger"):
+            ai, result = self._process()
         self.assertEqual(ai.last_usage["status"], "invalid_json")
-        self.assertEqual(result["message"], "esto no es json")
+        # Fase 8.5: antes el usuario veía el texto crudo de la IA.
+        self.assertEqual(result["message"], "No pude procesar tu mensaje. ¿Me lo repites?")
 
 
 # ── Paso 8.2: una instrucción por modo, menos razonamiento, campos rellenados por el servidor ──
@@ -1222,3 +1224,117 @@ class AlreadyLoggedTests(TestCase):
     def test_unknown_id_in_already_logged_adds_nothing(self, mock_groq):
         data = self._send(mock_groq, _register_reply(message="Listo.", already_logged=[{"id": 999999}]))
         self.assertEqual(data["assistant_message"]["content"], "Listo.")
+
+
+# ── Fase 8.5: el usuario nunca ve la respuesta cruda de la IA ──
+# Producción, jul–oct 2026: 7 respuestas cortadas por el límite de tokens se mostraron como JSON crudo (p. ej. el
+# mensaje 108 terminaba en `"event_date": null` sin cerrar). Así se veía una respuesta cortada:
+_CUT_RESPONSE = json.dumps(_FOOD_AI_RESPONSE, indent=2)[:300]
+
+
+def _assert_no_raw_json(test, message):
+    for token in ("{", "}", '"extracted_foods"', '"message_type"', '"quantity_grams"', "```"):
+        test.assertNotIn(token, message)
+
+
+@patch("apps.ai.service.Groq")
+class UnreadableAIResponseTests(TestCase):
+    def setUp(self):
+        self.profile = make_user().profile
+
+    def _process(self, mock_groq, content, finish_reason="stop", mode="register"):
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            content, finish_reason=finish_reason)
+        ai = AIService()
+        with patch("apps.ai.service.logger") as log:
+            result = ai.process_user_message("desayuné avena", self.profile, {}, timezone.now(), mode)
+        return ai, result, log
+
+    def test_cut_response_asks_to_split_the_message(self, mock_groq):
+        ai, result, log = self._process(mock_groq, _CUT_RESPONSE, finish_reason="length")
+        self.assertEqual(ai.last_usage["status"], "truncated")
+        self.assertEqual(result["message"],
+                         "Tu mensaje tenía muchas cosas y no alcancé a procesarlo todo. ¿Me lo mandas en dos partes?")
+        self.assertEqual((result["extracted_foods"], result["message_type"]), ([], "text"))
+        _assert_no_raw_json(self, result["message"])
+        # El texto crudo queda solo en el registro interno.
+        self.assertIn("ai_unreadable_response", log.warning.call_args[0][0])
+        self.assertIn('"truncated"', log.warning.call_args[0][1])
+
+    def test_cut_response_without_finish_reason_is_still_hidden(self, mock_groq):
+        ai, result, _ = self._process(mock_groq, _CUT_RESPONSE, finish_reason=None)
+        self.assertEqual(ai.last_usage["status"], "invalid_json")
+        self.assertEqual(result["message"], "No pude procesar tu mensaje. ¿Me lo repites?")
+        _assert_no_raw_json(self, result["message"])
+
+    def test_text_around_json_is_recovered(self, mock_groq):
+        content = "Aquí tienes el registro:\n" + json.dumps(_FOOD_AI_RESPONSE) + "\n¡Buen provecho!"
+        ai, result, log = self._process(mock_groq, content)
+        self.assertEqual(ai.last_usage["status"], "ok")
+        self.assertEqual(result["extracted_foods"][0]["calories_estimated"], 448.0)
+        self.assertIn("ai_json_recovered", log.info.call_args[0][0])
+
+    def test_markdown_fences_still_work(self, mock_groq):
+        ai, result, _ = self._process(mock_groq, "```json\n" + json.dumps(_FOOD_AI_RESPONSE) + "\n```")
+        self.assertEqual(ai.last_usage["status"], "ok")
+        self.assertEqual(result["extracted_foods"][0]["calories_estimated"], 448.0)
+
+    def test_json_that_is_not_an_object_is_hidden(self, mock_groq):
+        for content in ('["avena"]', '"Listo, registré tu avena"', "42"):
+            ai, result, _ = self._process(mock_groq, content)
+            self.assertEqual(ai.last_usage["status"], "invalid_json")
+            self.assertEqual(result["message"], "No pude procesar tu mensaje. ¿Me lo repites?")
+
+    def test_empty_content_does_not_crash(self, mock_groq):
+        # gpt-oss puede gastar todo el límite razonando y devolver el contenido vacío.
+        for content in (None, ""):
+            ai, result, _ = self._process(mock_groq, content, finish_reason="length")
+            self.assertEqual(ai.last_usage["status"], "truncated")
+            _assert_no_raw_json(self, result["message"])
+
+    def test_ask_mode_is_covered_too(self, mock_groq):
+        ai, result, _ = self._process(mock_groq, '{"message": "Te faltan 40 g de prote', finish_reason="length",
+                                      mode="ask")
+        self.assertEqual(ai.last_usage["status"], "truncated")
+        _assert_no_raw_json(self, result["message"])
+
+    def test_scan_cut_response_is_hidden(self, mock_groq):
+        from io import BytesIO
+        from PIL import Image
+        from django.utils import timezone
+        from apps.ai.service import AIService
+        buf = BytesIO()
+        Image.new("RGB", (10, 10)).save(buf, format="JPEG")
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            '{"message": "Etiqueta de avena", "extracted_foods": [{"name": "av', finish_reason="length")
+        ai = AIService()
+        with patch("apps.ai.service.logger"):
+            result = ai.process_image(buf.getvalue(), timezone.now())
+        self.assertEqual(ai.last_usage["status"], "truncated")
+        self.assertEqual(result["message"], "No alcancé a leer toda la etiqueta. Intenta de nuevo.")
+        self.assertEqual(result["extracted_foods"], [])
+
+
+@patch("apps.ai.service.Groq")
+class UnreadableAIResponseViewTests(TestCase):
+    """Por la vista completa: lo que el usuario ve en el chat y lo que queda guardado."""
+
+    def test_cut_response_is_never_shown_or_saved(self, mock_groq):
+        from apps.ai.models import AIUsage
+        from apps.chat.models import ChatMessage
+        user = make_user()
+        client, _, _ = authed_client(user)
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            _CUT_RESPONSE, finish_reason="length")
+        with patch("apps.ai.service.logger"):
+            data = client.post("/api/v1/chat/message/", {"message": "desayuné avena", "mode": "register"},
+                               format="json").json()
+        shown = data["assistant_message"]["content"]
+        _assert_no_raw_json(self, shown)
+        self.assertIn("dos partes", shown)
+        self.assertEqual(data["foods_logged"], [])
+        self.assertFalse(MealLog.objects.filter(user=user).exists())
+        _assert_no_raw_json(self, ChatMessage.objects.filter(role="assistant").latest("id").content)
+        self.assertEqual(AIUsage.objects.get(user=user, kind="register").status, "truncated")

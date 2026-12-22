@@ -33,6 +33,7 @@ class AIUsage(models.Model):
         ("rate_limited", "Límite alcanzado"),
         ("error", "Error"),
         ("invalid_json", "JSON inválido"),
+        ("truncated", "Respuesta cortada"),
     ]
 
     user = models.ForeignKey(
