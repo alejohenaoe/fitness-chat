@@ -1,5 +1,6 @@
 import { RECEIPT_TITLES, INTENSITY_LABELS } from '../../constants/meals';
 import { formatKcal } from '../../utils/format';
+import { foodKcal, foodsKcal } from '../../utils/receipt';
 import type { ExtractedExercise, ExtractedFood } from '../../types';
 
 const CheckBadge = () => (
@@ -49,7 +50,7 @@ const titleFor = (foods: ExtractedFood[], exercises: ExtractedExercise[]) => {
  * macros del registro y, si es de hoy, cuánto quedaba después de registrarlo.
  */
 export const Receipt = ({ foods, exercises, remaining }: { foods: ExtractedFood[]; exercises: ExtractedExercise[]; remaining?: number }) => {
-  const eaten = foods.reduce((s, f) => s + f.calories_estimated, 0);
+  const eaten = foodsKcal(foods);
   const burned = exercises.reduce((s, e) => s + burnedOf(e), 0);
   const macro = (k: 'protein_g' | 'carbs_g' | 'fat_g') => Math.round(foods.reduce((s, f) => s + (f[k] ?? 0), 0));
 
@@ -60,7 +61,7 @@ export const Receipt = ({ foods, exercises, remaining }: { foods: ExtractedFood[
         {titleFor(foods, exercises)}
       </div>
       <ul className="mt-2 grid gap-1">
-        {foods.map((f, i) => <Line key={`f${i}`} name={f.name} detail={foodDetail(f)} kcal={formatKcal(f.calories_estimated)} />)}
+        {foods.map((f, i) => <Line key={`f${i}`} name={f.name} detail={foodDetail(f)} kcal={formatKcal(foodKcal(f))} />)}
         {exercises.map((e, i) => <Line key={`e${i}`} name={e.name} detail={exerciseDetail(e)} kcal={formatKcal(burnedOf(e))} />)}
       </ul>
       {foods.length > 0 && (
