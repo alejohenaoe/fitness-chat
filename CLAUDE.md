@@ -89,3 +89,4 @@ In `mobile/`, Expo Router routes live in `mobile/app/` (`(auth)` and `(tabs)` gr
 
 @AGENTS.md
 - UI text and commit messages are in Spanish.
+- `docs/` is gitignored on purpose. Only the docs already tracked in git (`git ls-files docs`) get committed, by staging them by name; every other doc (e.g. `docs/phase8-ai-plan.md`) stays local only. Never force-add (`git add -f`) a new file under `docs/`.
