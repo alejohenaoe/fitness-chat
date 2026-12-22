@@ -12,13 +12,14 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 | Backend | Django 5.1 · Django REST Framework 3.15 · SimpleJWT 5.3 · PostgreSQL |
 | IA | Groq API (GPT OSS 120B / Qwen 3.8 27B / Whisper) |
 | Web | React 18 · TypeScript · Vite 6 · Tailwind CSS · Zustand 5 · TanStack Query 5 · PWA (`vite-plugin-pwa`) |
-| Mobile (en desarrollo) | Expo SDK 58 · Expo Router · NativeWind · expo-secure-store |
+| Mobile (en pruebas, sin publicar) | Expo SDK 58 · Expo Router · NativeWind · Reanimated · react-native-svg · expo-secure-store · jest-expo · EAS Build |
 | Producción | Vercel (web + backend como función de Python) · Supabase (solo Postgres) |
 | Local | Docker Compose (Postgres 16 + backend + web) |
 
 ## Funcionalidades
 
 - **Chat con dos modos** — *Registrar* (extrae comidas y ejercicios y los guarda) o *Preguntar* (responde sin guardar nada). El modo lo elige el usuario en la interfaz.
+- **Historial y correcciones** — la IA ve los últimos mensajes del día y los registros de hoy, así que entiende «2 más de esos» y puede corregir o borrar un registro desde el chat sin duplicarlo.
 - **Registro de comidas** — nombre, cantidad (gramos + descripción libre), tipo de comida y macros, con fuente (`usda` / `local` / `llm`) y nivel de confianza.
 - **Registro de ejercicio** — tipo de actividad, duración, intensidad y calorías quemadas (si el modelo no las estima, se calculan en el backend).
 - **Fechas en lenguaje natural** — "ayer cené…" se guarda en el día correcto, según la zona horaria del perfil (por defecto `America/Bogota`).
@@ -28,6 +29,7 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 - **Progreso** — vistas Hoy, Semana y Mes.
 - **Diario** — lista de días y detalle por fecha.
 - **Perfil** — datos antropométricos, actividad y objetivo; al guardar se recalculan el TDEE (Mifflin–St Jeor) y los objetivos de calorías y macros según el objetivo.
+- **Capi (solo en la app móvil)** — la mascota, un capibara en pixel art que vive en el centro de la barra de pestañas y reacciona a lo que pasa: escucha, piensa, come, corre, celebra los registros y la meta del día, y se pone gordito tras varios días pasado de la meta. Diseño en `docs/capi.md`.
 - **Autenticación** — JWT con refresh token, blacklist en logout y renovación automática en el cliente. Registro en 3 pasos y eliminación de cuenta con contraseña.
 
 ## Estructura del proyecto
@@ -49,9 +51,13 @@ fitness-chat/
 │   └── tests/
 ├── frontend/                   # web React (PWA)
 │   └── src/{pages,components,hooks,services,stores,utils,constants,types}
-├── mobile/                     # app Expo (en desarrollo)
+├── mobile/                     # app Expo (iOS y Android)
 │   ├── app/                    # rutas de Expo Router: (auth) y (tabs)
-│   └── src/                    # código no-ruta; parte copiado de frontend/src
+│   ├── src/                    # código no-ruta; parte copiado de frontend/src
+│   ├── assets/capi/            # dibujos de Capi (v1/), corredor, ícono y pantalla de inicio (brand/)
+│   ├── scripts/                # generadores de los cuadros de Capi y de la imagen de inicio de Android
+│   ├── __tests__/              # pruebas de jest-expo (funciones puras)
+│   └── eas.json                # perfil `preview` de EAS Build (APK de prueba)
 └── docs/                       # planes y documentos de las fases (web y mobile)
 ```
 
@@ -125,10 +131,15 @@ npm run dev               # npm run build para compilar y revisar tipos
 ```bash
 cd mobile
 npm install
-npx expo start
+npx expo start            # Expo Go o compilación de desarrollo
+npx tsc --noEmit          # tipos
+npx expo lint
+npm test                  # jest-expo
 ```
 
 Para agregar dependencias usa `npx expo install <paquete>`. Ver `mobile/CLAUDE.md`.
+
+El ícono y la pantalla de inicio no se ven en Expo Go. Para probarlos hay que compilar en la nube: `npx eas-cli@latest build --profile preview --platform android` genera un APK que apunta a la API de producción. No hace falta Android Studio.
 
 ## Despliegue
 
@@ -202,8 +213,18 @@ Base: `/api/v1/`. Todos requieren `Authorization: Bearer <access_token>` salvo l
 - **`MealLog`** — comida con macros, `occurred_at`, `nutrition_source`, `nutrition_confidence` y `usda_fdc_id` opcional.
 - **`ExerciseLog`** — ejercicio con tipo (10 categorías), duración, intensidad, calorías quemadas y `occurred_at`.
 
-## Pendientes conocidos
+## Estado de la app móvil
 
-- App mobile: fases 0–4 listas (cáscara con login, registro y navegación). Faltan las pantallas con datos, la voz y el escaneo (ver `docs/PLAN_MOBILE_APP.md`).
+Fases 0 a 7 y Fase C (Capi) listas. La app tiene chat con voz y escaneo, Hoy, Progreso, Diario y Perfil, y se probó en iPhone y Android. De la Fase 8 (mejoras de la IA en el servidor), los pasos 8.1 a 8.4 ya están en producción. Falta la Fase 9: publicar en App Store y Google Play. Detalle en `docs/PLAN_MOBILE_APP.md`.
+
+## Deuda técnica y pendientes conocidos
+
+Anotados para más adelante; no se están trabajando ahora.
+
+- **Sin topes de uso por usuario.** El chat, el escaneo y las notas de voz no tienen un límite por usuario, y todos comparten la misma clave de Groq: un solo usuario podría agotar la cuota de todos. El inicio de sesión tampoco limita los intentos. La tabla de consumo por usuario de la Fase 8.1 (`AIUsage`) sirve de base para un tope diario. Conviene resolverlo antes de publicar la app (Fase 9).
+- **Zona horaria fija en Bogotá.** El chat calcula «hoy» con la zona del perfil, pero los totales del día (chat, comidas, ejercicio y dashboard) usan `America/Bogota` fija, en 5 sitios. Hoy no se nota: ningún cliente envía la zona y el API no deja cambiarla, así que todos los usuarios quedan en Bogotá. Para alguien en otro país, el día cambia a la hora de Bogotá. Arreglo: una sola función para el rango del día según el perfil, y que la app envíe la zona del teléfono.
+- **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA solo se consulta al escanear etiquetas, y ahí solo rellena lo que falte. Usarlo en el chat haría más lenta cada respuesta y necesitaría otra vez el nombre en inglés, que se quitó en la Fase 8.2. Por medir antes de decidir.
+- **Lint de la app móvil.** `npx expo lint` marca 8 errores de la Fase 5 (notas de voz) en `ChatInput.tsx` y `useVoiceRecorder.ts`.
+- **Versiones de parche.** `expo-doctor` pide alinear `expo`, `expo-router` y `react-native-worklets` (`npx expo install --fix`).
 - `apps/ai/classifier.py` y el comando `retrain_classifier` siguen en el código, pero ya no se usan en el chat. Como `numpy` y `scikit-learn` se quitaron de `requirements.txt`, ese comando no funciona.
 - El campo `streak_days` de `UserProfile` no se actualiza automáticamente.
