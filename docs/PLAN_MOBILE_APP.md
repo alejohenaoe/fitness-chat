@@ -143,7 +143,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
   3. 8.3 Conversation history (today the AI only receives the current message, so it can't resolve "add 2 more of those").
   4. 8.4 Corrections by update ("no, eran 200 g" corrects the existing log).
      - 8.4b Invalid nutrition values (added 2026-12-21): no more foods saved as 0 or shown as NaN; user-stated macros recorded as given.
-  5. 8.5 Reliable structured output (Groq native or LangChain, decided at that gate).
+  5. 8.5 Reliable structured output. Decided 2026-12-22: no strict/JSON mode (a real check showed +38% tokens and errors on fallback models; the only real failures were 7 replies cut by the token limit). Instead, the user never sees the raw AI reply: cut or unreadable replies get a clear message.
   6. 8.6 Observability (usage logs or LangSmith).
   7. 8.7 *Optional:* multi-step tools (past days, USDA lookup). No MCP.
 - The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
