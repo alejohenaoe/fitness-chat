@@ -339,3 +339,9 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
   - `capi-pixels.mjs` genera los mismos `frames.ts` y `pixels.ts`.
   - Tipos y pruebas (38) en verde.
   - `expo config` y `expo export --platform android` funcionan sin pedir ningún archivo borrado.
+
+## 16. Cierre de la Fase C (2026-12-21)
+
+- **Menú de prueba quitado:** `capiDevMenu.ts`, mantener presionado a Capi y `devGordo`, `devState`, `devMeta` y `setDev` de `useCapi`.
+- **Pendiente para la Fase 9:** ver el ícono y la pantalla de inicio en un iPhone (necesita la cuenta de Apple Developer).
+- **Fuera de esta fase:** rachas, el interruptor para apagar a Capi y las animaciones de «Para una versión futura» de `docs/capi.md`.

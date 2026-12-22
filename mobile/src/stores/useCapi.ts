@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { CAPI_PEEK, type CapiState } from '../components/capi/frames';
+import { CAPI_PEEK } from '../components/capi/frames';
 import type { Celebration, CelebrationPlan } from '../utils/capiCelebration';
 import { CELEBRATION_MS } from '../utils/capiCelebration';
 import { GORDITO_DAYS } from '../utils/capiMood';
@@ -45,11 +45,6 @@ interface CapiStore {
   lastTouch: number;
   /** Lo que dice Capi en su burbuja, o null si está cerrada. */
   bubble: string | null;
-  /** TEMPORAL (Fase C, solo desarrollo): forzar gordito o un estado desde el menú de prueba. */
-  devGordo: boolean | null;
-  devState: CapiState | null;
-  /** TEMPORAL: simular la meta cumplida para probar el aviso sobre el campo. */
-  devMeta: boolean;
   /** Días seguidos pasado de la meta antes de hoy (D3); lo actualiza app/(tabs)/_layout.tsx. */
   daysOver: number;
   /** Capi está comiendo o anotando en el centro, o corriendo por la pantalla (antes de celebrar). */
@@ -72,7 +67,6 @@ interface CapiStore {
   touch: () => void;
   showBubble: (text: string) => void;
   hideBubble: () => void;
-  setDev: (dev: { devGordo?: boolean | null; devState?: CapiState | null; devMeta?: boolean }) => void;
   setDaysOver: (n: number) => void;
   setStageShown: (on: boolean) => void;
   /** Después de un registro: comer o correr y luego la celebración (ver capiCelebration.ts). */
@@ -85,8 +79,8 @@ interface CapiStore {
 /** ¿El trofeo ya salió hoy? (D7) */
 export const selectMetaShownToday = (s: CapiStore) => s.metaShownOn === todayKey();
 
-/** ¿Capi va gordito? Lo forzado en el menú de prueba gana. */
-export const selectGordo = (s: CapiStore) => s.devGordo ?? s.daysOver >= GORDITO_DAYS;
+/** ¿Capi va gordito? (D3: 3 días seguidos o más pasado de la meta.) */
+export const selectGordo = (s: CapiStore) => s.daysOver >= GORDITO_DAYS;
 
 const timers: Partial<Record<
   CapiMoment | 'worried' | 'bubble' | 'lead' | 'celebration' | 'leave' | 'peekBubble' | 'peekOut',
@@ -105,9 +99,6 @@ export const useCapi = create<CapiStore>((set) => ({
   moments: { feliz: false, saluda: false, camina: false },
   lastTouch: Date.now(),
   bubble: null,
-  devGordo: null,
-  devState: null,
-  devMeta: false,
   daysOver: 0,
   lead: null,
   celebration: null,
@@ -151,7 +142,6 @@ export const useCapi = create<CapiStore>((set) => ({
     clearTimeout(timers.bubble);
     set({ bubble: null });
   },
-  setDev: (dev) => set(dev),
   setDaysOver: (daysOver) => set({ daysOver }),
   setStageShown: (stageShown) => set({ stageShown }),
 

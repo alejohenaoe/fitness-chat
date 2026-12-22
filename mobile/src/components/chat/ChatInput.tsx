@@ -87,10 +87,7 @@ export function ChatInput({
   const [reviewing, setReviewing] = useState(false);
   const [scanError, setScanError] = useState<ScanError | null>(null);
   const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
-  // TEMPORAL (Fase C): el menú de prueba puede simular la meta cumplida.
-  const realMeta = useMetaToday().metaToday;
-  const devMeta = useCapi((s) => s.devMeta);
-  const metaToday = realMeta || devMeta;
+  const { metaToday } = useMetaToday();
   const canPeek = useCapiPrefs(selectCanPeek);
 
   const transcribe = async (uri: string) => {
