@@ -328,3 +328,14 @@ Para todos los pasos: `npx tsc --noEmit` y `npx expo lint` sin errores. El servi
   - Lo que dice Capi se leía muy rápido. La burbuja de la barra pasa de 3,2 a 5 s y la del aviso sobre el campo, de 5 a 7 s. Es una regla de la app; el manifest de la V1 no se toca.
   - **Colores invertidos:** la burbuja, el aviso y «Anotado…» usan los colores del modo contrario al de la app (`useCapiBubbleColors`): oscuros con la app clara y claros con la app oscura.
   - **Posición sobre enviar:** en el iPhone, Capi quedaba un poco a la izquierda. Para verse nítido, su tamaño cambia con la densidad de la pantalla (unos 49 pt en el iPhone y unos 37 pt en el Android de prueba), y estaba pegado al borde derecho. Ahora se centra sobre enviar con su ancho real. El dibujo de «en la meta» está centrado en su cuadro (columnas 5 a 31 de 37).
+
+**V1.d (hecho): limpieza**
+- **Borrado:**
+  - De `assets/capi/`: las carpetas de estados anteriores a la V1 (quieto, camina, come, feliz, lleno, meta, saluda, escanea, escucha, escucha-ondas, piensa, preocupa, duerme, gordito) y el `manifest.json` de la versión 2. Eran 91 archivos, unos 1 MB.
+  - De `assets/`: los íconos originales de Expo (`icon.png`, `splash-icon.png`, `favicon.png` y `android-icon-*.png`), que no se usaban desde C.5.
+- **Se quedan:** `v1/`, `runner/`, `runner-gordito/` y `brand/`.
+- **`scripts/capi-splash-android.mjs`:** lee el primer cuadro de saluda de `v1/normal/saluda/`. La imagen que genera es idéntica byte por byte, así que no hace falta otro APK.
+- **Verificado:**
+  - `capi-pixels.mjs` genera los mismos `frames.ts` y `pixels.ts`.
+  - Tipos y pruebas (38) en verde.
+  - `expo config` y `expo export --platform android` funcionan sin pedir ningún archivo borrado.

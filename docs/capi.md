@@ -1,7 +1,7 @@
 # Capi — la mascota de FitnessChat
 
 > Aprobado en las maquetas de Claude (tablero «FitnessChat móvil — maquetas», página Mascota) el 2026-12-18.
-> Archivos listos en `mobile/assets/capi/` (cuadros PNG, `manifest.json`, ícono y pantalla de inicio).
+> Archivos en `mobile/assets/capi/`: `v1/` (cuadros PNG y `manifest.json` de la V1), `runner/` y `runner-gordito/` (el corredor) y `brand/` (ícono y pantalla de inicio). Las carpetas anteriores a la V1 se borraron el 2026-12-21.
 
 Capi es un capibara en pixel art con una banda volt en la cabeza. Acompaña al usuario y reacciona a lo que pasa en la app. Siempre aparece **de frente**. Solo sale **de perfil cuando corre**, con la hoja original de Alejo (`runner/`).
 
@@ -33,7 +33,7 @@ Si se cumplen varios a la vez, gana el de más arriba. Desde la V1 (2026-12-21),
 
 ## Capi gordito (cambio del 2026-12-18)
 
-- Gordito **no es un estado**: es la forma del cuerpo. Si el usuario lleva varios días seguidos pasado de la meta, se elige el estado por la tabla de arriba, como siempre, y se usa su versión de `gordito/<estado>/`.
+- Gordito **no es un estado**: es la forma del cuerpo. Si el usuario lleva varios días seguidos pasado de la meta, se elige el estado por la tabla de arriba, como siempre, y se usa su versión de `v1/gordito/<estado>/`.
 - Cómo se ve: cuerpo y cabeza más anchos, párpados caídos. Cada cuadro dura lo mismo que en el Capi normal (2026-12-19: 1,6 veces más lento se veía mal en el teléfono). Suda al caminar, al saludar, en feliz y con el trofeo. En feliz sube los brazos solo a media altura y apenas salta (3 de 40 px). Con el trofeo no salta. Come **pizza** en vez de manzana. Al correr usa `runner-gordito/`: tus cuadros con la panza más redonda y dos gotas de sudor, pasos 1,6 veces más lentos, un pequeño rebote y cruza la pantalla en 2,9 s en vez de 1,8 s.
 - Burbuja de quieto cuando está gordito: «Llevamos varios días pasados… ¿salimos a caminar?». Los demás estados dicen lo mismo que el normal.
 - Gordito feliz y gordito meta llevan los brillos verdes, como el normal (V3). Gordito corriendo (V4): en la app, `<CapiRunner gordo>` rebota 4 px de 268 cada medio ciclo y `CAPI_RUNNER.gordo.crossMs` (2,9 s) es lo que tarda en cruzar.
@@ -43,7 +43,7 @@ Si se cumplen varios a la vez, gana el de más arriba. Desde la V1 (2026-12-21),
 
 - Tres ondas tipo wifi que salen de la oreja izquierda, una por una, y dos notas musicales azules.
 - El cuadro es más ancho (50 × 40 en vez de 37 × 40): las ondas quedan a la izquierda. Hay que correr la imagen `offsetX` (104 px a 8×) a la izquierda para que Capi quede en el mismo lugar.
-- Los archivos están en `escucha-ondas/` y `gordito/escucha/`. Desde el 2026-12-21 se usa `v1/manifest.json` (ver «Versión 1»). `scripts/capi-pixels.mjs` acepta cuadros más anchos, lee la sección `gordito` y genera `frames.ts` y `pixels.ts`. En la app, la caja de Capi sigue siendo de 37 × 40 y las ondas sobresalen a la izquierda sin recortarse.
+- Los archivos están en `v1/normal/escucha/` y `v1/gordito/escucha/`. Desde el 2026-12-21 se usa `v1/manifest.json` (ver «Versión 1»). `scripts/capi-pixels.mjs` acepta cuadros más anchos, lee la sección `gordito` y genera `frames.ts` y `pixels.ts`. En la app, la caja de Capi sigue siendo de 37 × 40 y las ondas sobresalen a la izquierda sin recortarse.
 
 ## Momentos especiales
 
@@ -92,4 +92,4 @@ La V1 es la referencia oficial de Capi. Está en el tablero «Capi V1 · bloquea
 
 **Para una versión futura:** tomando agua, racha, estirando, pesas, bostezando, despertando, confundido, sesión vencida (tablero «Más animaciones (v15)»).
 
-**En la app:** `scripts/capi-pixels.mjs` lee `v1/manifest.json` desde el 2026-12-21. Gordito va a la misma velocidad por cuadro que el normal, también en las escenas, aunque el manifest diga «1,6 veces más lento» (decidido el 2026-12-19; confirmado como V1-1). El análisis de la migración está en `docs/phaseC-capi-analysis.md`, sección 15. Las carpetas viejas de la raíz de `assets/capi/` se borran al terminar la migración.
+**En la app:** `scripts/capi-pixels.mjs` lee `v1/manifest.json` desde el 2026-12-21. Gordito va a la misma velocidad por cuadro que el normal, también en las escenas, aunque el manifest diga «1,6 veces más lento» (decidido el 2026-12-19; confirmado como V1-1). El análisis de la migración está en `docs/phaseC-capi-analysis.md`, sección 15. Las carpetas viejas de la raíz de `assets/capi/` (estados y `manifest.json` de la versión 2) y los íconos originales de Expo se borraron el 2026-12-21 (V1.d).

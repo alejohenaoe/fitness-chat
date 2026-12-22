@@ -72,7 +72,7 @@ function encodePng(w, h, rgba) {
   ]);
 }
 
-const frame = decodePng(`${ROOT}assets/capi/saluda/saluda-1.png`);
+const frame = decodePng(`${ROOT}assets/capi/v1/normal/saluda/saluda-1.png`);
 const ox = (CANVAS - frame.w) / 2, oy = (CANVAS - frame.h) / 2;
 const rgba = Buffer.alloc(CANVAS * CANVAS * 4);
 let maxR = 0;
