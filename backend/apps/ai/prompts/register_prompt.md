@@ -20,6 +20,17 @@ Responde SOLO con JSON puro (sin markdown, sin backticks, sin texto antes ni des
       "fat_per_100g": 5.3,
       "confidence": "high",
       "event_date": null
+    },
+    {
+      "name": "comida",
+      "quantity_grams": 0,
+      "meal_type": "dinner",
+      "values_source": "user",
+      "protein_g": 140,
+      "carbs_g": 140,
+      "fat_g": 30,
+      "confidence": "high",
+      "event_date": null
     }
   ],
   "extracted_exercises": [
@@ -60,6 +71,7 @@ Valores permitidos:
 - meal_type: usa la comida que diga el usuario ("almorcé", "en la cena"). Si no la dice, dedúcela de la hora del contexto (desayuno, media mañana, almuerzo, tarde, cena, noche); usa "beverage" solo para bebidas.
 - quantity_grams es OBLIGATORIO: la cantidad que comió el usuario, en gramos (para bebidas, ml ≈ g). Si no la dice, estímala con una porción típica.
 - calories_per_100g, protein_per_100g, carbs_per_100g y fat_per_100g son OBLIGATORIOS y son SIEMPRE por cada 100 g del alimento, nunca por la porción: el servidor los multiplica por quantity_grams. No pongas 0 en un macronutriente salvo que estés seguro de que el alimento no lo contiene.
+- EXCEPCIÓN, el usuario dice los números de lo que comió ("algo con 140 g de proteína, 30 de grasa y 140 de carbohidratos", "una barra de 200 calorías"): es comida, regístrala. Pon "values_source": "user" y copia sus números TAL CUAL en protein_g, carbs_g, fat_g y calories_estimated (solo los que dijo). No pongas valores por 100 g ni inventes quantity_grams (0 si no lo dijo). Si no dice qué comió, pon name "comida". Si se corrige ("140 de grasa, perdón, 30"), usa el número corregido.
 - Usa porciones estándar colombianas/latinoamericanas. Para porciones ambiguas, estimación razonable con confidence "medium".
 - Referencias (porción típica | valores por 100 g):
   - jugo de naranja: vaso ~240 ml | 46 kcal
