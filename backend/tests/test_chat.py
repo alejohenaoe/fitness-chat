@@ -11,18 +11,34 @@ from apps.ai.models import AIUsage
 from apps.ai.usage import record_usage
 from .helpers import authed_client, make_user
 
+# Lo que Groq devuelve hoy en Registrar (register_prompt.md, desde ac5adf7): valores por 100 g y SIN los
+# totales de la porción. Las pruebas que simulan Groq usan este formato.
 _FOOD_AI_RESPONSE = {
     "message": "He registrado tu desayuno.",
     "extracted_foods": [{
         "name": "Bowl de avena con frutas", "quantity_grams": 350,
         "quantity_description": "1 tazón", "meal_type": "breakfast",
-        "calories_estimated": 450, "protein_g": 18.0, "carbs_g": 72.0, "fat_g": 8.0,
+        "calories_per_100g": 128, "protein_per_100g": 5, "carbs_per_100g": 20, "fat_per_100g": 2.4,
         "confidence": "medium", "event_date": None,
+    }],
+    "extracted_exercises": [],
+    "message_type": "food_log",
+}
+
+# Lo que AIService.process_user_message devuelve para esa respuesta (el servidor ya multiplicó por la
+# porción). Las pruebas que simulan AIService completo usan este. FixtureSyncTests comprueba que coincide.
+_FOOD_AI_RESULT = {
+    "message": "He registrado tu desayuno.",
+    "extracted_foods": [{
+        **_FOOD_AI_RESPONSE["extracted_foods"][0],
+        "calories_estimated": 448.0, "protein_g": 17.5, "carbs_g": 70.0, "fat_g": 8.4,
     }],
     "extracted_exercises": [],
     "message_type": "food_log",
     "daily_analysis": {"status": "on_track", "short_message": "",
                        "recommendations": [], "next_meal_suggestion": ""},
+    "updated_foods": [], "deleted_foods": [], "updated_exercises": [], "deleted_exercises": [],
+    "already_logged": [], "rejected_foods": [],
 }
 
 _EXERCISE_AI_RESPONSE = {
@@ -61,7 +77,7 @@ class ChatMessageRegisterTests(TestCase):
 
     @patch("apps.chat.views.AIService")
     def test_register_mode_creates_meal_log(self, mock_ai):
-        mock_ai.return_value.process_user_message.return_value = _FOOD_AI_RESPONSE
+        mock_ai.return_value.process_user_message.return_value = _FOOD_AI_RESULT
         resp = self.client.post("/api/v1/chat/message/", {
             "message": "Desayuné un bowl de avena con frutas", "mode": "register",
         }, format="json")
@@ -76,7 +92,7 @@ class ChatMessageRegisterTests(TestCase):
         # La comida quedó guardada en la DB
         self.assertEqual(MealLog.objects.filter(user=self.user).count(), 1)
         meal = MealLog.objects.get(user=self.user)
-        self.assertEqual(meal.calories, 450)
+        self.assertEqual(meal.calories, 448)
         self.assertEqual(meal.meal_type, "breakfast")
         # El daily_update refleja las calorías
         self.assertGreater(data["daily_update"]["calories_consumed"], 0)
@@ -262,7 +278,7 @@ class AIUsageRecordingTests(TestCase):
 
     @patch("apps.chat.views.AIService")
     def test_register_records_usage(self, mock_ai):
-        resp = self._post_message(mock_ai, "register", _FOOD_AI_RESPONSE)
+        resp = self._post_message(mock_ai, "register", _FOOD_AI_RESULT)
         self.assertEqual(resp.status_code, 200)
         row = AIUsage.objects.get(user=self.user)
         self.assertEqual(row.kind, "register")
@@ -295,7 +311,7 @@ class AIUsageRecordingTests(TestCase):
     @patch("apps.chat.views.AIService")
     def test_failure_saving_usage_does_not_break_response(self, mock_ai, _create):
         with self.assertLogs("apps.ai.usage", level="ERROR"):
-            resp = self._post_message(mock_ai, "register", _FOOD_AI_RESPONSE)
+            resp = self._post_message(mock_ai, "register", _FOOD_AI_RESULT)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(MealLog.objects.filter(user=self.user).count(), 1)
 
@@ -360,8 +376,8 @@ class AIServiceUsageTests(TestCase):
              "completion_tokens_details": {"reasoning_tokens": 120}},
         )
         ai, result = self._process()
-        # El servidor agrega las listas de correcciones (Fase 8.4) vacías; lo demás llega igual.
-        self.assertEqual({k: result[k] for k in _FOOD_AI_RESPONSE}, _FOOD_AI_RESPONSE)
+        # El servidor multiplica los valores por 100 g y agrega las listas vacías (Fases 8.4 y 8.4b).
+        self.assertEqual(result, _FOOD_AI_RESULT)
         u = ai.last_usage
         self.assertEqual((u["model"], u["status"], u["attempts"]), ("openai/gpt-oss-120b", "ok", 1))
         self.assertEqual((u["prompt_tokens"], u["completion_tokens"], u["total_tokens"]), (2400, 300, 2700))
@@ -606,32 +622,146 @@ class Per100gScalingTests(TestCase):
                         carbs_per_100g="28", fat_per_100g="0.3")
         self.assertEqual(f["calories_estimated"], 260.0)
 
-    def test_without_per_100g_keeps_totals(self):
+    def test_scan_style_totals_without_per_100g_are_kept(self):
+        # Formato del escaneo: totales por porción, sin valores por 100 g.
         f = self._apply(quantity_grams=150, calories_estimated=310, protein_g=30, carbs_g=0, fat_g=18)
         self.assertEqual((f["calories_estimated"], f["protein_g"], f["fat_g"]), (310, 30, 18))
 
-    def test_incomplete_per_100g_keeps_totals(self):
-        f = self._apply(quantity_grams=150, calories_per_100g=165, protein_per_100g=31,
-                        calories_estimated=250, protein_g=46)
-        self.assertEqual((f["calories_estimated"], f["protein_g"]), (250, 46))
 
-    def test_missing_grams_keeps_totals(self):
-        f = self._apply(calories_per_100g=165, protein_per_100g=31, carbs_per_100g=0, fat_per_100g=3.6,
-                        calories_estimated=250)
-        self.assertEqual(f["calories_estimated"], 250)
+def _chat_normalize(foods, user_message="almorcé"):
+    """El camino real del chat en Registrar: _normalize_result con el mensaje del usuario."""
+    from apps.ai.service import _normalize_result
+    return _normalize_result({"message": "Listo.", "message_type": "food_log", "extracted_foods": foods},
+                             "register", user_message)
 
-    def test_impossible_values_keep_totals_and_log(self):
+
+def _food(**kw):
+    return {"name": "x", "meal_type": "lunch", "confidence": "medium", "event_date": None, **kw}
+
+
+class InvalidPer100gTests(TestCase):
+    """Fase 8.4b: en el chat la IA no manda totales; un alimento sin números se aparta, nunca queda en None."""
+
+    def test_impossible_kcal_is_rejected_and_logged_once(self):
         with self.assertLogs("apps.ai.service", level="WARNING") as logs:
-            f = self._apply(quantity_grams=100, calories_per_100g=1500, protein_per_100g=10,
-                            carbs_per_100g=10, fat_per_100g=10, calories_estimated=300)
-        self.assertEqual(f["calories_estimated"], 300)
-        self.assertIn("ai_impossible_per_100g", logs.output[0])
+            r = _chat_normalize([_food(quantity_grams=100, calories_per_100g=1500, protein_per_100g=10,
+                                       carbs_per_100g=10, fat_per_100g=10)])
+        self.assertEqual(r["extracted_foods"], [])
+        self.assertEqual(r["rejected_foods"][0]["rejected_reason"], "kcal")
+        self.assertEqual(sum("ai_impossible_per_100g" in line for line in logs.output), 1)  # G9
 
-    def test_macros_over_100g_are_impossible(self):
+    def test_macros_over_the_margin_are_rejected(self):
         with self.assertLogs("apps.ai.service", level="WARNING"):
-            f = self._apply(quantity_grams=100, calories_per_100g=400, protein_per_100g=60,
-                            carbs_per_100g=50, fat_per_100g=5, calories_estimated=300)
-        self.assertEqual(f["calories_estimated"], 300)
+            r = _chat_normalize([_food(quantity_grams=100, calories_per_100g=400, protein_per_100g=60,
+                                       carbs_per_100g=50, fat_per_100g=5)])
+        self.assertEqual(r["rejected_foods"][0]["rejected_reason"], "macros")
+
+    def test_incomplete_per_100g_is_rejected(self):
+        r = _chat_normalize([_food(quantity_grams=150, calories_per_100g=165, protein_per_100g=31)])
+        self.assertEqual(r["rejected_foods"][0]["rejected_reason"], "missing")
+
+    def test_missing_grams_is_rejected(self):
+        r = _chat_normalize([_food(calories_per_100g=165, protein_per_100g=31, carbs_per_100g=0,
+                                   fat_per_100g=3.6)])
+        self.assertEqual(r["rejected_foods"][0]["rejected_reason"], "missing")
+
+    def test_valid_foods_stay_and_rejected_list_is_always_there(self):
+        r = _chat_normalize([_food(quantity_grams=150, calories_per_100g=165, protein_per_100g=31,
+                                   carbs_per_100g=0, fat_per_100g=3.6)])
+        self.assertEqual(len(r["extracted_foods"]), 1)
+        self.assertEqual(r["rejected_foods"], [])
+
+    def test_scan_path_does_not_split(self):
+        # El escaneo no pasa user_message: sigue como antes.
+        from apps.ai.service import _normalize_result
+        r = _normalize_result({"extracted_foods": [_food(quantity_grams=40)]}, "register")
+        self.assertEqual(len(r["extracted_foods"]), 1)
+        self.assertNotIn("rejected_foods", r)
+
+
+class RoundingMarginTests(TestCase):
+    """D2: el exceso por redondeo se acepta tal cual según la porción, con confianza baja."""
+
+    def _one(self, grams, p, c, f, kcal=400):
+        return _chat_normalize([_food(quantity_grams=grams, calories_per_100g=kcal, protein_per_100g=p,
+                                      carbs_per_100g=c, fat_per_100g=f)])
+
+    def test_real_shake_101g_over_30g_is_accepted_unchanged_with_low_confidence(self):
+        # Mensaje 571 de producción (2026-12-21): P 66 / C 30 / F 5 en 30 g.
+        r = self._one(30, 66, 30, 5)
+        food = r["extracted_foods"][0]
+        self.assertEqual((food["calories_estimated"], food["protein_g"], food["carbs_g"], food["fat_g"]),
+                         (120.0, 19.8, 9.0, 1.5))
+        self.assertEqual(food["confidence"], "low")
+
+    def test_real_unknown_food_103g_over_300g_is_rejected(self):
+        # Mensaje 565 de producción: los números del usuario divididos por un peso inventado.
+        with self.assertLogs("apps.ai.service", level="WARNING"):
+            r = self._one(300, 46.7, 46.7, 10, kcal=464)
+        self.assertEqual(r["rejected_foods"][0]["rejected_reason"], "macros")
+
+    def test_small_portion_has_a_wider_margin_up_to_15(self):
+        self.assertEqual(len(self._one(10, 60, 30, 14)["extracted_foods"]), 1)  # 104 ≤ 115
+        with self.assertLogs("apps.ai.service", level="WARNING"):
+            self.assertEqual(self._one(10, 60, 40, 16)["extracted_foods"], [])  # 116 > 115
+
+    def test_at_or_under_100_keeps_its_confidence(self):
+        self.assertEqual(self._one(30, 80, 10, 5)["extracted_foods"][0]["confidence"], "medium")
+
+
+class UserStatedValuesTests(TestCase):
+    """D1: si el usuario dice los números, se registran tal cual cuando aparecen en su mensaje."""
+
+    MSG_565 = "Comí algo que tiene 140 gramos de proteína, 30 de grasa y 140 de carbohidratos. Registrarlo como comida."
+
+    def _user(self, msg, **totals):
+        return _chat_normalize([_food(name="comida", quantity_grams=0, values_source="user", **totals)], msg)
+
+    def test_real_message_565_is_saved_as_given(self):
+        r = self._user(self.MSG_565, protein_g=140, fat_g=30, carbs_g=140)
+        f = r["extracted_foods"][0]
+        self.assertEqual((f["calories_estimated"], f["protein_g"], f["carbs_g"], f["fat_g"]), (1390, 140, 140, 30))
+        self.assertEqual(f["values_source"], "user")
+        self.assertNotIn("calories_per_100g", f)
+
+    def test_spoken_self_correction_563(self):
+        msg = ("Acabo de comer algo que tiene 140 gramos de proteína y también tiene 140 gramos de grasa y "
+               "30 gramos de perdón 30 gramos de grasa y 140 gramos de carbohidratos.")
+        self.assertEqual(self._user(msg, protein_g=140, fat_g=30, carbs_g=140)["extracted_foods"][0]["fat_g"], 30)
+
+    def test_number_not_in_message_falls_back_and_is_rejected_without_per_100g(self):
+        with self.assertLogs("apps.ai.service", level="WARNING") as logs:
+            r = self._user("comí algo con mucha proteína", protein_g=140, fat_g=30, carbs_g=140)
+        self.assertEqual(r["extracted_foods"], [])
+        self.assertEqual(r["rejected_foods"][0]["values_source"], "estimate")
+        self.assertNotIn("protein_g", r["rejected_foods"][0])
+        self.assertIn("user_values_not_in_message", logs.output[0])
+
+    def test_number_not_in_message_uses_per_100g_when_present(self):
+        with self.assertLogs("apps.ai.service", level="WARNING"):
+            r = _chat_normalize([_food(quantity_grams=150, values_source="user", protein_g=99,
+                                       calories_per_100g=165, protein_per_100g=31, carbs_per_100g=0,
+                                       fat_per_100g=3.6)], "comí pollo")
+        self.assertEqual(r["extracted_foods"][0]["protein_g"], 46.5)
+
+    def test_decimal_comma_and_thousands_dot(self):
+        f = self._user("una barra de 1.390 calorías con 30,5 g de proteína", calories_estimated=1390,
+                       protein_g=30.5)["extracted_foods"][0]
+        self.assertEqual((f["calories_estimated"], f["protein_g"], f["fat_g"]), (1390, 30.5, 0))
+
+    def test_only_calories_leaves_macros_at_zero(self):
+        f = self._user("una barra de 200 calorías", calories_estimated=200)["extracted_foods"][0]
+        self.assertEqual((f["calories_estimated"], f["protein_g"], f["carbs_g"], f["fat_g"]), (200, 0, 0, 0))
+
+    def test_unmentioned_zero_macro_is_fine(self):
+        f = self._user("140 de proteína y 30 de carbohidratos", protein_g=140, carbs_g=30, fat_g=0)
+        self.assertEqual(f["extracted_foods"][0]["calories_estimated"], 680)
+
+    def test_user_calories_win_over_4_4_9_and_mismatch_is_logged(self):
+        with self.assertLogs("apps.ai.service", level="WARNING") as logs:
+            f = self._user("500 calorías, 10 de proteína", calories_estimated=500, protein_g=10)
+        self.assertEqual(f["extracted_foods"][0]["calories_estimated"], 500)
+        self.assertIn("user_energy_mismatch", logs.output[0])
 
 
 @patch("apps.ai.service.Groq")
@@ -679,6 +809,131 @@ class Per100gEndToEndTests(TestCase):
 
 
 # ── Paso 8.3: historial de la conversación de hoy ───────────────────────────
+
+def _assert_every_food_has_numbers(test, data, user):
+    """La regla que se rompió el 2026-12-21: toda comida de la respuesta y de la base tiene sus 4 números."""
+    cards = data["assistant_message"]["extracted_data"]["extracted_foods"] + data["foods_logged"]
+    for food in cards:
+        for k in ("calories_estimated", "protein_g", "carbs_g", "fat_g"):
+            test.assertIsInstance(food.get(k), (int, float), f"{food.get('name')}: falta {k}")
+    for meal in MealLog.objects.filter(user=user):
+        for v in (meal.calories, meal.protein_g, meal.carbs_g, meal.fat_g):
+            test.assertIsNotNone(v)
+
+
+@patch("apps.ai.service.Groq")
+class InvalidFoodsViewTests(TestCase):
+    """Fase 8.4b por la vista completa, con la respuesta de Groq simulada en el formato real."""
+
+    IMPOSSIBLE = {"name": "polvo raro", "quantity_grams": 100, "meal_type": "lunch", "calories_per_100g": 400,
+                  "protein_per_100g": 60, "carbs_per_100g": 50, "fat_per_100g": 5}
+    RICE = {"name": "arroz blanco cocido", "quantity_grams": 180, "meal_type": "lunch", "calories_per_100g": 130,
+            "protein_per_100g": 2.4, "carbs_per_100g": 28, "fat_per_100g": 0.2}
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _send(self, mock_groq, foods, message="almorcé", ai_message="Listo, registré tu almuerzo."):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps({
+            "message": ai_message, "message_type": "food_log", "extracted_exercises": [], "extracted_foods": foods}))
+        with patch("apps.ai.service.logger"):  # los avisos del log se prueban en las pruebas unitarias
+            return self.client.post("/api/v1/chat/message/", {"message": message, "mode": "register"},
+                                    format="json").json()
+
+    def _today_log(self, **kw):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from apps.chat.models import ChatSession
+        today = datetime.now(ZoneInfo("America/Bogota")).date()
+        session, _ = ChatSession.objects.get_or_create(user=self.user, date=today)
+        return MealLog.objects.create(user=self.user, session=session, **kw)
+
+    def test_regression_production_message_571(self, mock_groq):
+        # Antes de 8.4b: MealLog en 0 / 0 / 0 / 0 y la tarjeta sin calorías (NaN en la app).
+        data = self._send(mock_groq, [{"name": "batido de proteína", "meal_type": "lunch", "confidence": "medium",
+                                       "event_date": None, "fat_per_100g": 5, "carbs_per_100g": 30,
+                                       "quantity_grams": 30, "protein_per_100g": 66, "calories_per_100g": 400,
+                                       "quantity_description": "una porción"}],
+                          "También me acabo de comer otro batido de proteína.")
+        meal = MealLog.objects.get(user=self.user)
+        self.assertEqual((meal.calories, meal.protein_g, meal.nutrition_confidence), (120, 19.8, "low"))
+        _assert_every_food_has_numbers(self, data, self.user)
+
+    def test_production_message_565_user_numbers(self, mock_groq):
+        data = self._send(mock_groq, [{"name": "comida", "meal_type": "lunch", "quantity_grams": 0,
+                                       "values_source": "user", "protein_g": 140, "fat_g": 30, "carbs_g": 140}],
+                          UserStatedValuesTests.MSG_565)
+        meal = MealLog.objects.get(user=self.user)
+        self.assertEqual((meal.calories, meal.protein_g, meal.quantity_grams), (1390, 140, 0))
+        _assert_every_food_has_numbers(self, data, self.user)
+
+    def test_invalid_food_is_not_saved_and_the_rest_is(self, mock_groq):
+        data = self._send(mock_groq, [self.IMPOSSIBLE, self.RICE])
+        self.assertEqual(list(MealLog.objects.filter(user=self.user).values_list("name", flat=True)),
+                         ["arroz blanco cocido"])
+        self.assertEqual([f["name"] for f in data["foods_logged"]], ["arroz blanco cocido"])
+        self.assertEqual(data["assistant_message"]["content"],
+                         "Listo, registré tu almuerzo. No registré polvo raro porque sus valores no cuadran: "
+                         "tendría más nutrientes que peso. ¿Me dices los datos de la etiqueta (por porción)?")
+        rejected = data["user_message"]["extracted_data"]["rejected_foods"]
+        self.assertEqual((rejected[0]["name"], rejected[0]["rejected_reason"]), ("polvo raro", "macros"))
+        _assert_every_food_has_numbers(self, data, self.user)
+
+    def test_only_invalid_food_replaces_the_ai_confirmation(self, mock_groq):
+        data = self._send(mock_groq, [self.IMPOSSIBLE], ai_message="Listo, registré tu polvo.")
+        self.assertEqual(MealLog.objects.count(), 0)
+        self.assertEqual(data["foods_logged"], [])
+        self.assertTrue(data["assistant_message"]["content"].startswith("No registré polvo raro"))
+        self.assertNotIn("Listo", data["assistant_message"]["content"])
+        self.assertEqual(data["assistant_message"]["message_type"], "text")
+        self.assertEqual(data["daily_update"]["calories_consumed"], 0)
+
+    def test_missing_values_note(self, mock_groq):
+        data = self._send(mock_groq, [{"name": "sopa", "meal_type": "lunch", "quantity_grams": 300}])
+        self.assertIn("No registré sopa porque me faltaron datos", data["assistant_message"]["content"])
+
+    def test_same_food_today_reuses_its_values(self, mock_groq):
+        log = self._today_log(name="batido de proteína", quantity_grams=30, calories=120, protein_g=24,
+                              carbs_g=3, fat_g=1.5)
+        data = self._send(mock_groq, [{**self.IMPOSSIBLE, "name": "Batido de Proteina", "quantity_grams": 60}])
+        new = MealLog.objects.filter(user=self.user).exclude(id=log.id).get()
+        self.assertEqual((new.calories, new.protein_g, new.carbs_g, new.fat_g), (240, 48, 6, 3))
+        self.assertIn("usé los mismos valores que registraste hoy", data["assistant_message"]["content"])
+        self.assertEqual(data["foods_logged"][0]["reused_from"], log.id)
+        _assert_every_food_has_numbers(self, data, self.user)
+
+    def test_reuse_ignores_logs_at_zero_and_from_other_days(self, mock_groq):
+        from datetime import timedelta
+        from django.utils import timezone
+        self._today_log(name="polvo raro", quantity_grams=30, calories=0)
+        self._today_log(name="polvo raro", quantity_grams=30, calories=120, protein_g=24,
+                        occurred_at=timezone.now() - timedelta(days=2))
+        data = self._send(mock_groq, [self.IMPOSSIBLE])
+        self.assertEqual(data["foods_logged"], [])
+        self.assertEqual(MealLog.objects.filter(user=self.user).count(), 2)
+
+
+class PromptServerContractTests(TestCase):
+    """El prompt de Registrar y el servidor deben hablar el mismo formato (lo que falló en ac5adf7)."""
+
+    def test_prompt_fields_produce_portion_values(self):
+        from apps.ai.service import AIService, _PER_100G_FIELDS
+        prompt = AIService._register_tpl.template
+        for src, _ in _PER_100G_FIELDS:
+            self.assertIn(f'"{src}"', prompt)
+        self.assertIn('"values_source": "user"', prompt)
+        # Exactamente los campos que pide el prompt, sin totales: el servidor debe calcularlos.
+        r = _chat_normalize([_food(quantity_grams=200, **{src: 10 for src, _ in _PER_100G_FIELDS})])
+        food = r["extracted_foods"][0]
+        self.assertEqual([food[dst] for _, dst in _PER_100G_FIELDS], [20.0, 20.0, 20.0, 20.0])
+
+    def test_fixture_matches_real_normalization(self):
+        import copy
+        from apps.ai.service import _normalize_result
+        self.assertEqual(_normalize_result(copy.deepcopy(_FOOD_AI_RESPONSE), "register", "desayuné avena"),
+                         _FOOD_AI_RESULT)
+
 
 class HistoryInViewTests(TestCase):
     def setUp(self):

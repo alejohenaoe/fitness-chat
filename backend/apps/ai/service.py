@@ -90,6 +90,16 @@ _PER_100G_FIELDS = (
 )
 _MAX_KCAL_PER_100G = 900  # grasa pura
 _MAX_MACROS_PER_100G = 100  # proteína + carbos + grasa no pueden pasar de 100 g por 100 g
+# Margen por redondeo (Fase 8.4b, D2): las etiquetas redondean cada macro por porción a ~0,5 g, y al
+# pasar una porción pequeña a 100 g ese error crece (30 g → ±5 g entre los tres). Dentro del margen el
+# valor se acepta tal cual, sin corregirlo, pero con confianza baja.
+_ROUNDING_G_PER_SERVING = 1.5  # 0,5 g × 3 macros
+_MAX_ROUNDING_MARGIN = 15
+_PORTION_FIELDS = tuple(dst for _, dst in _PER_100G_FIELDS)
+# El usuario dio calorías y macros que no cuadran con 4/4/9: se respetan las suyas, solo se avisa en el log.
+_USER_ENERGY_MISMATCH_RATIO = 0.20
+_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+_THOUSANDS_RE = re.compile(r"\d{1,3}(?:\.\d{3})+")
 
 
 def _number(value):
@@ -102,43 +112,142 @@ def _number(value):
         return None
 
 
-def _per_100g_values(food: dict):
-    """Los 4 valores por 100 g si son válidos; si falta alguno o es imposible, None."""
+def _macro_limit(grams) -> float:
+    """Máximo de proteína + carbos + grasa por 100 g para esa porción (100 g más el margen de redondeo)."""
+    if grams and grams > 0:
+        return _MAX_MACROS_PER_100G + min(_MAX_ROUNDING_MARGIN, _ROUNDING_G_PER_SERVING * 100 / grams)
+    return _MAX_MACROS_PER_100G
+
+
+def _check_per_100g(food: dict):
+    """(valores, motivo). Si los 4 valores por 100 g no sirven, valores es None y motivo dice por qué:
+    "missing" (falta alguno o es negativo), "kcal" (más de 900 kcal) o "macros" (más nutrientes que peso)."""
     values = {src: _number(food.get(src)) for src, _ in _PER_100G_FIELDS}
     if any(v is None or v < 0 for v in values.values()):
-        return None
+        return None, "missing"
+    if values["calories_per_100g"] > _MAX_KCAL_PER_100G:
+        return None, "kcal"
     macros = values["protein_per_100g"] + values["carbs_per_100g"] + values["fat_per_100g"]
-    if values["calories_per_100g"] > _MAX_KCAL_PER_100G or macros > _MAX_MACROS_PER_100G:
-        logger.warning("ai_impossible_per_100g %s", json.dumps(
-            {"food": food.get("name", ""), **values}, ensure_ascii=False))
-        return None
-    return values
+    if macros > _macro_limit(_number(food.get("quantity_grams"))):
+        return None, "macros"
+    return values, None
+
+
+def _per_100g_values(food: dict):
+    """Los 4 valores por 100 g si son válidos; si falta alguno o es imposible, None."""
+    return _check_per_100g(food)[0]
 
 
 def _apply_per_100g(foods) -> None:
     """Calcula calorías y macros de la porción a partir de los valores por 100 g.
 
-    Si faltan los gramos o los valores por 100 g (o son imposibles), deja los totales que
-    haya mandado la IA, como antes. El escaneo no manda valores por 100 g: no se recalcula.
+    Si faltan los gramos o los valores por 100 g (o son imposibles), deja los totales que haya en el
+    alimento. En el chat la IA no los manda (salvo values_source "user"), así que ese alimento queda sin
+    números y _split_invalid lo aparta. El escaneo manda totales por porción y no se recalcula.
     """
     for food in foods or []:
         if not isinstance(food, dict):
             continue
         grams = _number(food.get("quantity_grams"))
-        values = _per_100g_values(food) if grams and grams > 0 else None
+        if not grams or grams <= 0:
+            continue
+        values, reason = _check_per_100g(food)
         if values is None:
+            if reason != "missing":
+                logger.warning("ai_impossible_per_100g %s", json.dumps(
+                    {"food": food.get("name", ""), "grams": grams,
+                     **{src: food.get(src) for src, _ in _PER_100G_FIELDS}}, ensure_ascii=False))
             continue
         for src, dst in _PER_100G_FIELDS:
             food[dst] = round(values[src] * grams / 100, 1)
+        if values["protein_per_100g"] + values["carbs_per_100g"] + values["fat_per_100g"] > _MAX_MACROS_PER_100G:
+            food["confidence"] = "low"
+            logger.info("ai_per_100g_within_margin %s", json.dumps({"food": food.get("name", ""), "grams": grams},
+                                                                   ensure_ascii=False))
+
+
+def _numbers_in(text: str) -> set:
+    """Números escritos en el mensaje: "30,5" y "30.5" son 30.5; "1.390" también cuenta como 1390."""
+    found = set()
+    for token in _NUMBER_RE.findall(text or ""):
+        if _THOUSANDS_RE.fullmatch(token):
+            found.add(float(token.replace(".", "")))
+        try:
+            found.add(float(token.replace(",", ".")))
+        except ValueError:
+            pass
+    return found
+
+
+def _apply_user_values(food: dict, user_message: str) -> bool:
+    """values_source "user" (Fase 8.4b, D1): el usuario dijo los totales de lo que comió.
+
+    Se registran tal cual si cada número (distinto de 0) aparece en su mensaje. Sin calorías, salen de
+    4/4/9; sin macros, quedan en 0. Si un número no aparece, la IA lo inventó: se quitan los totales y
+    el alimento vuelve al camino normal (valores por 100 g, o se aparta si no los trae).
+    """
+    stated = {k: _number(food.get(k)) for k in _PORTION_FIELDS if food.get(k) is not None}
+    numbers = _numbers_in(user_message)
+    positives = {k: v for k, v in stated.items() if v is not None and v > 0}
+    valid = (
+        positives
+        and all(v is not None and v >= 0 for v in stated.values())
+        and all(any(abs(v - n) < 0.05 for n in numbers) for v in positives.values())
+    )
+    if not valid:
+        logger.warning("user_values_not_in_message %s", json.dumps(
+            {"food": food.get("name", ""), **{k: food.get(k) for k in _PORTION_FIELDS}}, ensure_ascii=False))
+        for k in _PORTION_FIELDS:
+            food.pop(k, None)
+        food["values_source"] = "estimate"
+        return False
+    p, c, f = (stated.get(k) or 0 for k in ("protein_g", "carbs_g", "fat_g"))
+    from_macros = 4 * p + 4 * c + 9 * f
+    kcal = stated.get("calories_estimated")
+    if kcal is None:
+        kcal = from_macros
+    elif from_macros > 0 and abs(kcal - from_macros) / max(min(kcal, from_macros), 1) > _USER_ENERGY_MISMATCH_RATIO:
+        logger.warning("user_energy_mismatch %s", json.dumps(
+            {"food": food.get("name", ""), "kcal": kcal, "kcal_from_macros": round(from_macros)}, ensure_ascii=False))
+    food.update(calories_estimated=round(kcal, 1), protein_g=round(p, 1), carbs_g=round(c, 1), fat_g=round(f, 1))
+    for src, _ in _PER_100G_FIELDS:
+        food.pop(src, None)
+    return True
+
+
+def _has_portion_values(food: dict) -> bool:
+    values = [_number(food.get(k)) for k in _PORTION_FIELDS]
+    return all(v is not None and v >= 0 for v in values)
+
+
+def _rejection_reason(food: dict) -> str:
+    grams = _number(food.get("quantity_grams"))
+    if not grams or grams <= 0:
+        return "missing"
+    return _check_per_100g(food)[1] or "missing"
+
+
+def _split_invalid(foods):
+    """(válidos, apartados). Un alimento sin sus 4 números de la porción no se guarda (Fase 8.4b, D3)."""
+    valid, rejected = [], []
+    for food in foods or []:
+        if not isinstance(food, dict):
+            continue
+        if _has_portion_values(food):
+            valid.append(food)
+        else:
+            rejected.append({**food, "rejected_reason": _rejection_reason(food)})
+    return valid, rejected
 
 
 def _check_energy_consistency(foods) -> None:
     """Solo registra en el log los alimentos cuyas calorías no cuadran con sus macros; no cambia nada.
 
     Usa los valores por 100 g si están (no dependen del tamaño de la porción); si no, los totales.
+    Los números que dio el usuario se revisan en _apply_user_values.
     """
     for food in foods or []:
-        if not isinstance(food, dict):
+        if not isinstance(food, dict) or food.get("values_source") == "user":
             continue
         values = _per_100g_values(food)
         if values is not None:
@@ -221,8 +330,12 @@ def _format_history(history) -> str:
     return "\n".join(lines) or "(todavía no hay mensajes hoy)"
 
 
-def _normalize_result(parsed: dict, user_mode: str) -> dict:
-    """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato."""
+def _normalize_result(parsed: dict, user_mode: str, user_message=None) -> dict:
+    """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato.
+
+    `user_message` solo llega desde el chat: ahí se revisan los números que dio el usuario y se apartan
+    en rejected_foods los alimentos sin números (Fase 8.4b). El escaneo no lo pasa y no cambia.
+    """
     if not isinstance(parsed, dict):
         parsed = {"message": str(parsed)}
     parsed.setdefault("message", "")
@@ -243,9 +356,18 @@ def _normalize_result(parsed: dict, user_mode: str) -> dict:
         parsed["extracted_exercises"] = []
         for key in _CHANGE_LISTS:
             parsed[key] = []
+        if user_message is not None:
+            parsed["rejected_foods"] = []
     else:
-        _apply_per_100g(parsed["extracted_foods"])
-        _check_energy_consistency(parsed["extracted_foods"])
+        foods = parsed["extracted_foods"]
+        if user_message is not None:
+            for food in foods or []:
+                if isinstance(food, dict) and food.get("values_source") == "user":
+                    _apply_user_values(food, user_message)
+        _apply_per_100g(foods)
+        _check_energy_consistency(foods)
+        if user_message is not None:
+            parsed["extracted_foods"], parsed["rejected_foods"] = _split_invalid(foods)
     return parsed
 
 
@@ -448,7 +570,7 @@ class AIService:
             "duration_ms": round((time.monotonic() - started) * 1000),
             **(_usage_from_response(response) if not last_error else {}),
         }
-        return _normalize_result(parsed, user_mode)
+        return _normalize_result(parsed, user_mode, user_message)
 
     def process_image(self, image_bytes: bytes, current_time: datetime) -> dict:
         img = Image.open(BytesIO(image_bytes))

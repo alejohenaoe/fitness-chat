@@ -1,5 +1,6 @@
 import base64
 import os
+import unicodedata
 import uuid
 from io import BytesIO
 
@@ -55,6 +56,71 @@ def _already_logged_note(names) -> str:
     listed = ", ".join(names[:-1]) + " y " + names[-1]
     return f"{listed[:1].upper()}{listed[1:]} ya estaban registrados hoy, así que no los dupliqué. " \
            "Si fue otra porción, dime \"otro\" y el alimento."
+
+
+def _join_names(names) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " y " + names[-1]
+
+
+# Aviso del servidor por cada motivo de _rejection_reason (apps/ai/service.py). Fase 8.4b, D3.
+_REJECTED_NOTES = {
+    "macros": "No registré {names} porque sus valores no cuadran: tendría más nutrientes que peso. "
+              "¿Me dices los datos de la etiqueta (por porción)?",
+    "kcal": "No registré {names} porque sus calorías no son posibles para esa cantidad. "
+            "¿Me dices los datos de la etiqueta (por porción)?",
+    "missing": "No registré {names} porque me faltaron datos para calcularlo. "
+               "¿Me dices cuántos gramos fueron o los datos de la etiqueta?",
+}
+
+
+def _rejected_note(rejected) -> str:
+    by_reason = {}
+    for food in rejected:
+        reason = food.get("rejected_reason") if food.get("rejected_reason") in _REJECTED_NOTES else "missing"
+        by_reason.setdefault(reason, []).append(str(food.get("name") or "un alimento"))
+    return " ".join(_REJECTED_NOTES[r].format(names=_join_names(names)) for r, names in by_reason.items())
+
+
+def _food_key(name) -> str:
+    """Nombre para comparar alimentos: sin mayúsculas, tildes ni espacios de más."""
+    text = unicodedata.normalize("NFKD", str(name or "").casefold())
+    return " ".join("".join(ch for ch in text if not unicodedata.combining(ch)).split())
+
+
+def _reuse_today_values(user, today, rejected):
+    """D4 (Fase 8.4b): un alimento apartado toma los valores por 100 g del mismo alimento registrado hoy.
+
+    Solo sirven registros de hoy con calorías y gramos (nunca uno guardado en 0). Devuelve
+    (recuperados, apartados).
+    """
+    if not rejected:
+        return [], []
+    start, end = _day_range(today)
+    latest = {}
+    for meal in MealLog.objects.filter(user=user, occurred_at__gte=start, occurred_at__lt=end,
+                                       calories__gt=0, quantity_grams__gt=0).order_by("occurred_at"):
+        latest[_food_key(meal.name)] = meal  # el más reciente gana
+    reused, still = [], []
+    for food in rejected:
+        meal = latest.get(_food_key(food.get("name")))
+        if meal is None:
+            still.append(food)
+            continue
+        grams = food.get("quantity_grams")
+        grams = grams if isinstance(grams, (int, float)) and not isinstance(grams, bool) and grams > 0 \
+            else meal.quantity_grams
+        scale = grams / meal.quantity_grams
+        food = {k: v for k, v in food.items() if k != "rejected_reason"}
+        food.update(
+            quantity_grams=grams,
+            calories_estimated=round(meal.calories * scale, 1),
+            protein_g=round(meal.protein_g * scale, 1),
+            carbs_g=round(meal.carbs_g * scale, 1),
+            fat_g=round(meal.fat_g * scale, 1),
+            reused_from=meal.id,
+        )
+        reused.append(food)
+    return reused, still
 
 
 def _day_range(day):
@@ -157,6 +223,11 @@ class ChatMessageView(APIView):
             message_content, user.profile, daily_context, now, forced_mode, history=history
         )
         record_usage(user, forced_mode, ai.last_usage)
+        ai_text = result.get("message", "")
+        reused = []
+        if forced_mode == "register" and result.get("rejected_foods"):
+            reused, result["rejected_foods"] = _reuse_today_values(user, today, result["rejected_foods"])
+            result["extracted_foods"] = result.get("extracted_foods", []) + reused
         if forced_mode == "register" and result.get("extracted_foods"):
             for food in result["extracted_foods"]:
                 event_date = resolve_event_date(food.get("event_date"), now, user_tz)
@@ -229,6 +300,23 @@ class ChatMessageView(APIView):
                     else _NOT_FOUND_ONLY
             if changes["already_logged"]:
                 result["message"] = (result.get("message", "") + " " + _already_logged_note(changes["already_logged"])).strip()
+
+        if forced_mode == "register" and (reused or result.get("rejected_foods")):
+            # El servidor avisa lo que la IA no puede saber: qué valores copió y qué no registró (Fase 8.4b).
+            notes = []
+            if reused:
+                notes.append(f"Para {_join_names([str(f.get('name', '')) for f in reused])} usé los mismos "
+                             "valores que registraste hoy.")
+            if result.get("rejected_foods"):
+                notes.append(_rejected_note(result["rejected_foods"]))
+            message = result.get("message", "")
+            did_something = (result.get("extracted_foods") or result.get("extracted_exercises")
+                             or (changes and (changes["updated"] or changes["deleted"])))
+            if not did_something:
+                # La IA confirmó algo que no se guardó: se quita su texto y quedan los avisos del servidor.
+                message = message[len(ai_text):] if ai_text and message.startswith(ai_text) else message
+                result["message_type"] = "text"
+            result["message"] = " ".join(p for p in (message.strip(), *notes) if p)
 
         confirmed_type = result.get("message_type", "text")
         user_message.message_type = confirmed_type

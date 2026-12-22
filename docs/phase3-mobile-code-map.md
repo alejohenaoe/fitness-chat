@@ -30,6 +30,7 @@ Estos archivos son TypeScript puro. Se copian sin ningún cambio a `mobile/src/`
 | `frontend/src/utils/remaining.ts` | `mobile/src/utils/remaining.ts` |
 | `frontend/src/utils/dayRows.ts` | `mobile/src/utils/dayRows.ts` |
 | `frontend/src/utils/profileValidation.ts` | `mobile/src/utils/profileValidation.ts` |
+| `frontend/src/utils/receipt.ts` | `mobile/src/utils/receipt.ts` |
 | `frontend/src/components/auth/errors.ts` | `mobile/src/utils/errors.ts` |
 | `frontend/src/constants/meals.ts` | `mobile/src/constants/meals.ts` |
 

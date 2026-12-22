@@ -1,6 +1,7 @@
 import { View, Text } from 'react-native';
 import { RECEIPT_TITLES, INTENSITY_LABELS } from '../../constants/meals';
 import { formatKcal } from '../../utils/format';
+import { foodKcal, foodsKcal } from '../../utils/receipt';
 import type { ExtractedExercise, ExtractedFood } from '../../types';
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -52,7 +53,7 @@ export function Receipt({
   exercises: ExtractedExercise[];
   remaining?: number;
 }) {
-  const eaten = foods.reduce((s, f) => s + f.calories_estimated, 0);
+  const eaten = foodsKcal(foods);
   const burned = exercises.reduce((s, e) => s + burnedOf(e), 0);
   const macro = (k: 'protein_g' | 'carbs_g' | 'fat_g') =>
     Math.round(foods.reduce((s, f) => s + (f[k] ?? 0), 0));
@@ -70,7 +71,7 @@ export function Receipt({
       {/* Line items */}
       <View className="mt-2 gap-[2px]">
         {foods.map((f, i) => (
-          <Line key={`f${i}`} name={f.name} detail={foodDetail(f)} kcal={formatKcal(f.calories_estimated)} />
+          <Line key={`f${i}`} name={f.name} detail={foodDetail(f)} kcal={formatKcal(foodKcal(f))} />
         ))}
         {exercises.map((e, i) => (
           <Line key={`e${i}`} name={e.name} detail={exerciseDetail(e)} kcal={formatKcal(burnedOf(e))} />
