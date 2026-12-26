@@ -18,8 +18,8 @@ COUNTED_STATUSES = ("ok", "invalid_json", "truncated")
 CHAT_KINDS = ("register", "ask", "scan")
 VOICE_KINDS = ("transcribe",)
 
-CHAT_LIMIT_MESSAGE = "Llegaste al límite de mensajes de hoy. Mañana sigo contigo."
-VOICE_LIMIT_MESSAGE = "Llegaste al límite de notas de voz de hoy. Puedes escribir tu mensaje."
+CHAT_LIMIT_MESSAGE = "Por hoy llegaste al límite de mensajes. Mañana continuamos con tu registro."
+VOICE_LIMIT_MESSAGE = "Por hoy llegaste al límite de notas de voz. Puedes seguir escribiendo tu mensaje."
 MESSAGE_TOO_LONG = "Tu mensaje es muy largo. ¿Me lo mandas en partes más cortas?"
 
 
