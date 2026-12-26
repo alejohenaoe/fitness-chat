@@ -25,6 +25,7 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 - **Fechas en lenguaje natural** — "ayer cené…" se guarda en el día correcto, según la zona horaria del perfil (por defecto `America/Bogota`).
 - **Notas de voz** — transcripción con Whisper (`POST /chat/transcribe/`).
 - **Escaneo de etiquetas nutricionales** — foto de la etiqueta analizada con un modelo de visión (`POST /chat/scan/`). La foto se reduce en el cliente para respetar el límite de ~4.5 MB por petición de Vercel.
+- **Topes diarios por usuario** — 20 mensajes del chat y escaneos, y 10 notas de voz al día, pensados para la beta (máx. 10 usuarios) con la cuenta gratuita de Groq. Al llegar al tope, el chat responde sin llamar a la IA. Se cuentan en la tabla `AIUsage` (`apps/ai/limits.py`); los mensajes de más de 1000 caracteres también se responden sin IA.
 - **Hoy** — marcador compacto del día (calorías y macros frente a los objetivos) y recibos de lo registrado.
 - **Progreso** — vistas Hoy, Semana y Mes.
 - **Diario** — lista de días y detalle por fecha.
@@ -81,6 +82,9 @@ cp .env.example .env
 | `JWT_ACCESS_TOKEN_LIFETIME_MINUTES` / `JWT_REFRESH_TOKEN_LIFETIME_DAYS` | Duración de los tokens |
 | `GROQ_API_KEY` | API key de [Groq](https://console.groq.com) |
 | `USDA_API_KEY` | Opcional |
+| `AI_DAILY_CHAT_LIMIT` / `AI_DAILY_VOICE_LIMIT` | Topes diarios por usuario (por defecto 20 y 10; `0` quita el tope) |
+| `AI_LIMIT_EXEMPT_USER_IDS` | Ids de usuario sin tope, separados por comas (p. ej. la cuenta de desarrollo) |
+| `CHAT_MESSAGE_MAX_CHARS` | Largo máximo de un mensaje del chat (por defecto 1000) |
 | `VITE_API_BASE_URL` | URL de la API para la web (por defecto `http://localhost:8000/api/v1`) |
 | `EXPO_PUBLIC_API_BASE_URL` | URL de la API para la app mobile |
 
@@ -221,7 +225,9 @@ Fases 0 a 7 y Fase C (Capi) listas. La app tiene chat con voz y escaneo, Hoy, Pr
 
 Anotados para más adelante; no se están trabajando ahora.
 
-- **Sin topes de uso por usuario.** El chat, el escaneo y las notas de voz no tienen un límite por usuario, y todos comparten la misma clave de Groq: un solo usuario podría agotar la cuota de todos. El inicio de sesión tampoco limita los intentos. La tabla de consumo por usuario de la Fase 8.1 (`AIUsage`) sirve de base para un tope diario. Conviene resolverlo antes de publicar la app (Fase 9).
+- **Límite de intentos de inicio de sesión.** Los topes diarios de la IA ya existen (20 mensajes y escaneos, 10 notas de voz; ver «Topes diarios por usuario»), pero el inicio de sesión no limita los intentos. Necesita su propia tabla, porque en Vercel la caché es por copia del servidor. Conviene resolverlo antes de publicar la app (Fase 9).
+- **Capacidad de Groq para publicar.** La cuenta gratuita aguanta unos 200 mensajes de IA al día en total (100 llamadas y 200K tokens diarios por modelo, 8K tokens por minuto). Alcanza para la beta de 10 usuarios; para publicar en las tiendas haría falta el plan de pago (Fase 9).
+- **Texto del límite de voz en las apps.** Al llegar al tope de notas de voz (429), las apps dicen «Intenta en unos minutos», aunque el tope es diario. Arreglo en el cliente (web y móvil).
 - **Zona horaria fija en Bogotá.** El chat calcula «hoy» con la zona del perfil, pero los totales del día (chat, comidas, ejercicio y dashboard) usan `America/Bogota` fija, en 5 sitios. Hoy no se nota: ningún cliente envía la zona y el API no deja cambiarla, así que todos los usuarios quedan en Bogotá. Para alguien en otro país, el día cambia a la hora de Bogotá. Arreglo: una sola función para el rango del día según el perfil, y que la app envíe la zona del teléfono.
 - **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA solo se consulta al escanear etiquetas, y ahí solo rellena lo que falte. Usarlo en el chat haría más lenta cada respuesta y necesitaría otra vez el nombre en inglés, que se quitó en la Fase 8.2. Por medir antes de decidir.
 - **Lint de la app móvil.** `npx expo lint` marca 8 errores de la Fase 5 (notas de voz) en `ChatInput.tsx` y `useVoiceRecorder.ts`.
