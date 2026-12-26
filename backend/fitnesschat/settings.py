@@ -104,6 +104,15 @@ CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
 GROQ_API_KEY = config("GROQ_API_KEY", default="")
 USDA_API_KEY = config("USDA_API_KEY", default="")
 
+# Topes diarios de la IA por usuario (apps/ai/limits.py). Pensados para la beta de 10 usuarios:
+# 10 × 20 mensajes ≈ lo que aguanta Groq al día; 10 × 10 notas = el tope diario de Whisper. 0 = sin tope.
+AI_DAILY_CHAT_LIMIT = config("AI_DAILY_CHAT_LIMIT", cast=int, default=20)
+AI_DAILY_VOICE_LIMIT = config("AI_DAILY_VOICE_LIMIT", cast=int, default=10)
+# Ids de usuario sin tope, separados por comas (p. ej. la cuenta de desarrollo).
+AI_LIMIT_EXEMPT_USER_IDS = config("AI_LIMIT_EXEMPT_USER_IDS", cast=Csv(int), default="")
+# Largo máximo de un mensaje del chat (el más largo real: 427 caracteres).
+CHAT_MESSAGE_MAX_CHARS = config("CHAT_MESSAGE_MAX_CHARS", cast=int, default=1000)
+
 # Solo agrega la salida de apps.ai (una línea de consumo por llamada a la IA, sin el texto del
 # mensaje); el resto del logging sigue con los valores por defecto de Django.
 LOGGING = {
