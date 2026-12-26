@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 import unicodedata
 import uuid
@@ -20,7 +21,7 @@ from .date_utils import resolve_event_date
 from .corrections import apply_changes
 from groq import RateLimitError
 from apps.ai.service import AIService, TRANSCRIPTION_MODEL
-from apps.ai.events import collect
+from apps.ai.events import collect, record
 from apps.ai.limits import (CHAT_LIMIT_MESSAGE, MESSAGE_TOO_LONG, VOICE_LIMIT_MESSAGE,
                              chat_limit_reached, voice_limit_reached)
 from apps.ai.usage import record_usage
@@ -28,6 +29,9 @@ from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
 from apps.nutrition.usda_service import USDAService
 from apps.exercise.models import ExerciseLog
+
+# Bajo apps.ai para salir por el mismo log que el consumo de la IA (settings.LOGGING).
+logger = logging.getLogger("apps.ai.voice")
 
 MET_VALUES = {
     "cardio": {"low": 6, "moderate": 8, "high": 10, "very_high": 12},
@@ -451,6 +455,23 @@ AUDIO_EXTENSIONS = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/x-m4a": "m4
                     "audio/ogg": "ogg", "audio/wav": "wav", "audio/aac": "m4a"}
 
 
+def _groq_error_detail(exc) -> dict:
+    """Quién rechazó la llamada y por qué (nunca el audio). Groq responde JSON; su protección, una página HTML."""
+    detail = {"error": type(exc).__name__}
+    response = getattr(exc, "response", None)
+    if response is None:
+        detail["message"] = str(exc)[:300]
+        return detail
+    headers = getattr(response, "headers", None) or {}
+    detail.update(
+        status=getattr(response, "status_code", None),
+        server=headers.get("server", ""),
+        cloudflare=bool(headers.get("cf-ray")),
+        body=" ".join((getattr(response, "text", "") or "").split())[:300],
+    )
+    return detail
+
+
 class ChatTranscribeView(APIView):
     """Transcribe una nota de voz. No guarda nada: el texto vuelve al campo para revisarlo antes de enviar."""
     permission_classes = [IsAuthenticated]
@@ -476,7 +497,8 @@ class ChatTranscribeView(APIView):
         except RateLimitError:
             record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "rate_limited"})
             return Response({"error": "Límite de transcripciones alcanzado"}, status=429)
-        except Exception:
+        except Exception as exc:
+            record(logger, "warning", "voice_transcription_failed", _groq_error_detail(exc))
             record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "error"})
             return Response({"error": "No se pudo transcribir el audio"}, status=502)
         record_usage(request.user, "transcribe", {"model": TRANSCRIPTION_MODEL, "status": "ok"})
