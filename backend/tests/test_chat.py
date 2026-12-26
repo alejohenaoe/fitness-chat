@@ -1338,3 +1338,158 @@ class UnreadableAIResponseViewTests(TestCase):
         self.assertFalse(MealLog.objects.filter(user=user).exists())
         _assert_no_raw_json(self, ChatMessage.objects.filter(role="assistant").latest("id").content)
         self.assertEqual(AIUsage.objects.get(user=user, kind="register").status, "truncated")
+
+
+# ── Fase 8.6: la respuesta original de la IA y los avisos del servidor quedan en nuestra base ──
+@patch("apps.ai.service.Groq")
+class ObservabilityTests(TestCase):
+    """ChatMessage.ai_raw / ai_events: lo que faltó al investigar el NaN (2026-12-21), cuando los logs de Vercel
+    ya no existían (el plan gratuito los guarda 1 hora)."""
+
+    IMPOSSIBLE = InvalidFoodsViewTests.IMPOSSIBLE
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _send(self, mock_groq, content, message="almorcé", mode="register", finish_reason="stop"):
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            content, finish_reason=finish_reason)
+        with patch("apps.ai.service.logger"), patch("apps.chat.corrections.logger"):
+            data = self.client.post("/api/v1/chat/message/", {"message": message, "mode": mode},
+                                    format="json").json()
+        from apps.chat.models import ChatMessage
+        return data, ChatMessage.objects.filter(role="assistant").latest("id")
+
+    @staticmethod
+    def _reply(foods, **extra):
+        return json.dumps({"message": "Listo.", "message_type": "food_log", "extracted_exercises": [],
+                           "extracted_foods": foods, **extra})
+
+    def test_raw_reply_is_saved_as_it_arrived(self, mock_groq):
+        content = json.dumps(_FOOD_AI_RESPONSE)
+        _, saved = self._send(mock_groq, content)
+        self.assertEqual(saved.ai_raw, content)
+        self.assertEqual(saved.ai_events, [])
+
+    def test_server_warnings_are_saved_with_the_message(self, mock_groq):
+        # El caso del NaN: valores por 100 g imposibles. Antes este aviso solo iba al log de Vercel.
+        _, saved = self._send(mock_groq, self._reply([self.IMPOSSIBLE]))
+        self.assertEqual([e["code"] for e in saved.ai_events], ["ai_impossible_per_100g"])
+        event = saved.ai_events[0]
+        self.assertEqual((event["level"], event["food"], event["grams"]), ("warning", "polvo raro", 100))
+        self.assertEqual(event["protein_per_100g"], 60)
+
+    def test_several_warnings_in_one_message(self, mock_groq):
+        mismatch = {"name": "pechuga de pollo", "quantity_grams": 150, "meal_type": "lunch",
+                    "calories_per_100g": 167, "protein_per_100g": 20, "carbs_per_100g": 0, "fat_per_100g": 2}
+        _, saved = self._send(mock_groq, self._reply([self.IMPOSSIBLE, mismatch]))
+        self.assertEqual(sorted(e["code"] for e in saved.ai_events), ["ai_energy_mismatch", "ai_impossible_per_100g"])
+
+    def test_cut_reply_keeps_the_full_raw_text(self, mock_groq):
+        _, saved = self._send(mock_groq, _CUT_RESPONSE, finish_reason="length")
+        self.assertEqual(saved.ai_raw, _CUT_RESPONSE)
+        self.assertEqual(saved.ai_events[0]["code"], "ai_unreadable_response")
+        self.assertEqual(saved.ai_events[0]["status"], "truncated")
+        _assert_no_raw_json(self, saved.content)
+
+    def test_correction_of_missing_log_is_saved(self, mock_groq):
+        _, saved = self._send(mock_groq, self._reply([], deleted_foods=[{"id": 99999}]), message="borra el café")
+        self.assertEqual(saved.ai_events[0]["code"], "chat_change_not_found")
+        self.assertEqual(saved.ai_events[0]["id"], 99999)
+
+    def test_ask_mode_saves_raw_too(self, mock_groq):
+        content = json.dumps(_ASK_AI_RESPONSE)
+        _, saved = self._send(mock_groq, content, message="¿cómo voy?", mode="ask")
+        self.assertEqual(saved.ai_raw, content)
+
+    def test_groq_error_saves_no_raw(self, mock_groq):
+        mock_groq.return_value.chat.completions.create.side_effect = RuntimeError("caído")
+        self.client.post("/api/v1/chat/message/", {"message": "almorcé", "mode": "register"}, format="json")
+        from apps.chat.models import ChatMessage
+        self.assertEqual(ChatMessage.objects.filter(role="assistant").latest("id").ai_raw, "")
+
+    def test_events_do_not_leak_between_messages(self, mock_groq):
+        self._send(mock_groq, self._reply([self.IMPOSSIBLE]))
+        _, second = self._send(mock_groq, json.dumps(_FOOD_AI_RESPONSE))
+        self.assertEqual(second.ai_events, [])
+
+    def test_clients_never_receive_raw_or_events(self, mock_groq):
+        data, _ = self._send(mock_groq, self._reply([self.IMPOSSIBLE]))
+        for msg in (data["assistant_message"], data["user_message"]):
+            self.assertNotIn("ai_raw", msg)
+            self.assertNotIn("ai_events", msg)
+        today = self.client.get("/api/v1/chat/sessions/today/").json()
+        for msg in today["messages"]:
+            self.assertNotIn("ai_raw", msg)
+            self.assertNotIn("ai_events", msg)
+        session_id = today["id"]
+        for msg in self.client.get(f"/api/v1/chat/sessions/{session_id}/messages/").json():
+            self.assertNotIn("ai_raw", msg)
+
+    def test_deleting_the_account_deletes_them(self, mock_groq):
+        from apps.chat.models import ChatMessage
+        self._send(mock_groq, self._reply([self.IMPOSSIBLE]))
+        self.user.delete()
+        self.assertFalse(ChatMessage.objects.exists())
+
+    def test_record_outside_a_message_only_logs(self, mock_groq):
+        from unittest.mock import MagicMock
+        from apps.ai.events import record
+        log = MagicMock()
+        record(log, "warning", "ai_energy_mismatch", {"food": "pollo"})
+        log.warning.assert_called_once_with("ai_energy_mismatch %s", '{"food": "pollo"}')
+
+    @patch("apps.chat.views.USDAService")
+    def test_scan_saves_raw_and_events(self, mock_usda, mock_groq):
+        mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
+        content = '{"message": "Etiqueta de av'
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(content, finish_reason="length")
+        with patch("apps.ai.service.logger"):
+            self.client.post("/api/v1/chat/scan/", {"image": _make_jpeg_file()}, format="multipart")
+        from apps.chat.models import ChatMessage
+        saved = ChatMessage.objects.filter(role="assistant").latest("id")
+        self.assertEqual(saved.ai_raw, content)
+        self.assertEqual(saved.ai_events[0]["code"], "ai_unreadable_response")
+
+
+@patch("apps.ai.service.Groq")
+class ObservabilityAdminTests(TestCase):
+    """El panel de administración muestra los mensajes con avisos y deja filtrarlos (F4)."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        self.admin = User.objects.create_superuser("admin", "admin@example.com", "x")
+        self.user = make_user()
+        self.api, _, _ = authed_client(self.user)
+
+    def _message(self, mock_groq, foods):
+        from apps.chat.models import ChatMessage
+        mock_groq.return_value.chat.completions.create.return_value = _groq_response(
+            ObservabilityTests._reply(foods))
+        with patch("apps.ai.service.logger"):
+            self.api.post("/api/v1/chat/message/", {"message": "almorcé", "mode": "register"}, format="json")
+        return ChatMessage.objects.filter(role="assistant").latest("id")
+
+    def test_filter_by_warning(self, mock_groq):
+        bad = self._message(mock_groq, [ObservabilityTests.IMPOSSIBLE])
+        good = self._message(mock_groq, [InvalidFoodsViewTests.RICE])
+        self.client.force_login(self.admin)
+        url = "/admin/chat/chatmessage/"
+        for query, expected in (("aviso=ai_impossible_per_100g", {bad.id}), ("aviso=any", {bad.id}),
+                                ("aviso=ai_energy_mismatch", set())):
+            resp = self.client.get(f"{url}?{query}")
+            self.assertEqual(resp.status_code, 200)
+            ids = {obj.id for obj in resp.context["cl"].result_list}
+            self.assertEqual(ids, expected, query)
+        self.assertIn(good.id, {o.id for o in self.client.get(url).context["cl"].result_list})
+
+    def test_detail_page_shows_raw_and_events(self, mock_groq):
+        bad = self._message(mock_groq, [ObservabilityTests.IMPOSSIBLE])
+        self.client.force_login(self.admin)
+        resp = self.client.get(f"/admin/chat/chatmessage/{bad.id}/change/")
+        self.assertEqual(resp.status_code, 200)
+        page = resp.content.decode()
+        self.assertIn("ai_impossible_per_100g", page)
+        self.assertIn("polvo raro", page)
+        self.assertIn("Respuesta de la IA tal cual llegó", page)

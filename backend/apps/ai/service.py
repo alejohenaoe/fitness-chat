@@ -13,6 +13,8 @@ from groq import Groq, RateLimitError
 from django.conf import settings
 from PIL import Image
 
+from apps.ai.events import record
+
 _PROMPTS_DIR = Path(__file__).parent / "prompts"
 
 logger = logging.getLogger(__name__)
@@ -154,16 +156,15 @@ def _apply_per_100g(foods) -> None:
         values, reason = _check_per_100g(food)
         if values is None:
             if reason != "missing":
-                logger.warning("ai_impossible_per_100g %s", json.dumps(
-                    {"food": food.get("name", ""), "grams": grams,
-                     **{src: food.get(src) for src, _ in _PER_100G_FIELDS}}, ensure_ascii=False))
+                record(logger, "warning", "ai_impossible_per_100g",
+                       {"food": food.get("name", ""), "grams": grams,
+                        **{src: food.get(src) for src, _ in _PER_100G_FIELDS}})
             continue
         for src, dst in _PER_100G_FIELDS:
             food[dst] = round(values[src] * grams / 100, 1)
         if values["protein_per_100g"] + values["carbs_per_100g"] + values["fat_per_100g"] > _MAX_MACROS_PER_100G:
             food["confidence"] = "low"
-            logger.info("ai_per_100g_within_margin %s", json.dumps({"food": food.get("name", ""), "grams": grams},
-                                                                   ensure_ascii=False))
+            record(logger, "info", "ai_per_100g_within_margin", {"food": food.get("name", ""), "grams": grams})
 
 
 def _numbers_in(text: str) -> set:
@@ -195,8 +196,8 @@ def _apply_user_values(food: dict, user_message: str) -> bool:
         and all(any(abs(v - n) < 0.05 for n in numbers) for v in positives.values())
     )
     if not valid:
-        logger.warning("user_values_not_in_message %s", json.dumps(
-            {"food": food.get("name", ""), **{k: food.get(k) for k in _PORTION_FIELDS}}, ensure_ascii=False))
+        record(logger, "warning", "user_values_not_in_message",
+               {"food": food.get("name", ""), **{k: food.get(k) for k in _PORTION_FIELDS}})
         for k in _PORTION_FIELDS:
             food.pop(k, None)
         food["values_source"] = "estimate"
@@ -207,8 +208,8 @@ def _apply_user_values(food: dict, user_message: str) -> bool:
     if kcal is None:
         kcal = from_macros
     elif from_macros > 0 and abs(kcal - from_macros) / max(min(kcal, from_macros), 1) > _USER_ENERGY_MISMATCH_RATIO:
-        logger.warning("user_energy_mismatch %s", json.dumps(
-            {"food": food.get("name", ""), "kcal": kcal, "kcal_from_macros": round(from_macros)}, ensure_ascii=False))
+        record(logger, "warning", "user_energy_mismatch",
+               {"food": food.get("name", ""), "kcal": kcal, "kcal_from_macros": round(from_macros)})
     food.update(calories_estimated=round(kcal, 1), protein_g=round(p, 1), carbs_g=round(c, 1), fat_g=round(f, 1))
     for src, _ in _PER_100G_FIELDS:
         food.pop(src, None)
@@ -260,11 +261,11 @@ def _check_energy_consistency(foods) -> None:
         # Relativa al menor de los dos: el caso salmón/pollo (309 frente a 235 kcal) da 32 %.
         diff = abs(kcal - from_macros) / max(min(kcal, from_macros), 1)
         if diff > _ENERGY_MISMATCH_RATIO:
-            logger.warning("ai_energy_mismatch %s", json.dumps({
+            record(logger, "warning", "ai_energy_mismatch", {
                 "food": food.get("name", ""), "grams": food.get("quantity_grams"),
                 "per_100g": values is not None, "kcal": round(kcal),
                 "kcal_from_macros": round(from_macros), "diff_pct": round(diff * 100),
-            }, ensure_ascii=False))
+            })
 
 
 # Correcciones y borrados de registros de hoy (Fase 8.4); los aplica apps/chat/corrections.py.
@@ -468,13 +469,14 @@ def _parse_ai_json(raw, finish_reason, unreadable: dict, model: str = ""):
     if parsed is None and "{" in text:
         parsed = _loads_object(text[text.find("{"):text.rfind("}") + 1])
         if parsed is not None:
-            logger.info("ai_json_recovered %s", json.dumps({"model": model, "chars": len(text)}))
+            record(logger, "info", "ai_json_recovered", {"model": model, "chars": len(text)})
     if parsed is not None:
         return parsed, "ok"
     status = "truncated" if finish_reason == "length" else "invalid_json"
-    logger.warning("ai_unreadable_response %s", json.dumps(
-        {"model": model, "status": status, "finish_reason": finish_reason, "chars": len(text),
-         "start": text[:300], "end": text[-200:]}, ensure_ascii=False))
+    # El texto completo queda en ChatMessage.ai_raw; aquí basta el comienzo y el final.
+    record(logger, "warning", "ai_unreadable_response",
+           {"model": model, "status": status, "finish_reason": finish_reason, "chars": len(text),
+            "start": text[:300], "end": text[-200:]})
     return {
         "message": unreadable[status],
         "extracted_foods": [],
@@ -507,6 +509,8 @@ class AIService:
         self.model = "openai/gpt-oss-120b"
         # Consumo de la última llamada; la vista lo guarda en AIUsage (apps/ai/usage.py).
         self.last_usage = None
+        # Respuesta de la IA tal cual llegó (None si no hubo respuesta); la vista la guarda en ChatMessage.ai_raw.
+        self.last_raw = None
 
     def transcribe_audio(self, filename: str, content: bytes) -> str:
         """Convierte una nota de voz en texto. Deja pasar RateLimitError para que la vista responda 429."""
@@ -549,6 +553,7 @@ class AIService:
             user_profile, daily_context, current_time, user_mode, history
         )
 
+        self.last_raw = None
         last_error = None
         response = None
         used_model = ""
@@ -571,6 +576,7 @@ class AIService:
                     **({"extra_body": extra} if extra else {}),
                 )
                 raw = response.choices[0].message.content
+                self.last_raw = raw
                 last_error = None
                 break
             except RateLimitError as e:
@@ -659,6 +665,7 @@ class AIService:
         response = None
         status = "ok"
         started = time.monotonic()
+        self.last_raw = None
         try:
             response = self.client.chat.completions.create(
                 model=_VISION_MODEL,
@@ -681,6 +688,7 @@ class AIService:
                 extra_body={"reasoning_effort": "none"},
             )
             raw = response.choices[0].message.content
+            self.last_raw = raw
         except Exception as exc:
             response = None
             status = "rate_limited" if isinstance(exc, RateLimitError) else "error"
