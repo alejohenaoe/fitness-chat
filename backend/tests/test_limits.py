@@ -232,3 +232,52 @@ class VoiceLimitTests(TestCase):
         mock_ai.return_value.transcribe_audio.return_value = "Almorcé salmón con quinoa"
         _use(self.user, kind="register", n=30)
         self.assertEqual(self._post().status_code, 200)
+
+
+class VoiceErrorLogTests(TestCase):
+    """Cuando Groq rechaza una nota de voz, el log guarda quién y por qué (nunca el audio)."""
+
+    def setUp(self):
+        self.user = make_user()
+        self.client, _, _ = authed_client(self.user)
+
+    def _post(self):
+        return self.client.post("/api/v1/chat/transcribe/", {"audio": _audio()}, format="multipart")
+
+    @patch("apps.chat.views.AIService")
+    def test_cloudflare_block_is_logged(self, mock_ai):
+        import httpx
+        from groq import PermissionDeniedError
+        request = httpx.Request("POST", "https://api.groq.com/openai/v1/audio/transcriptions")
+        response = httpx.Response(
+            403, request=request, headers={"server": "cloudflare", "cf-ray": "abc123"},
+            text="<html>\n  <title>Attention Required! | Cloudflare</title></html>",
+        )
+        mock_ai.return_value.transcribe_audio.side_effect = PermissionDeniedError(
+            "Forbidden", response=response, body=None)
+        with self.assertLogs("apps.ai.voice", level="WARNING") as logs:
+            resp = self._post()
+        self.assertEqual(resp.status_code, 502)
+        line = logs.output[0]
+        self.assertIn("voice_transcription_failed", line)
+        self.assertIn('"status": 403', line)
+        self.assertIn('"server": "cloudflare"', line)
+        self.assertIn('"cloudflare": true', line)
+        self.assertIn("Attention Required! | Cloudflare", line)
+        self.assertNotIn("fake audio bytes", line)
+        self.assertEqual(AIUsage.objects.get(kind="transcribe").status, "error")
+
+    @patch("apps.chat.views.AIService")
+    def test_error_without_response_is_logged(self, mock_ai):
+        mock_ai.return_value.transcribe_audio.side_effect = ConnectionError("sin red")
+        with self.assertLogs("apps.ai.voice", level="WARNING") as logs:
+            self.assertEqual(self._post().status_code, 502)
+        self.assertIn('"error": "ConnectionError"', logs.output[0])
+        self.assertIn("sin red", logs.output[0])
+
+    def test_long_bodies_are_cut(self):
+        from apps.chat.views import _groq_error_detail
+        from types import SimpleNamespace
+        exc = Exception("x")
+        exc.response = SimpleNamespace(status_code=403, headers={}, text="a" * 5000)
+        self.assertEqual(len(_groq_error_detail(exc)["body"]), 300)

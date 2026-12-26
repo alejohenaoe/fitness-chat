@@ -19,6 +19,7 @@ CODES = {
     "ai_json_recovered": "JSON rescatado de entre texto de más",
     "ai_unreadable_response": "Respuesta de la IA ilegible o cortada",
     "chat_change_not_found": "Corrección o borrado de un registro que no existe",
+    "voice_transcription_failed": "Nota de voz rechazada o fallida (motivo de Groq)",
 }
 
 _current = ContextVar("ai_events", default=None)
