@@ -144,7 +144,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
   4. 8.4 Corrections by update ("no, eran 200 g" corrects the existing log).
      - 8.4b Invalid nutrition values (added 2026-12-21): no more foods saved as 0 or shown as NaN; user-stated macros recorded as given.
   5. 8.5 Reliable structured output. Decided 2026-12-22: no strict/JSON mode (a real check showed +38% tokens and errors on fallback models; the only real failures were 7 replies cut by the token limit). Instead, the user never sees the raw AI reply: cut or unreadable replies get a clear message.
-  6. 8.6 Observability (usage logs or LangSmith).
+  6. 8.6 Observability. Decided 2026-12-26: own database, no LangSmith. Each AI message keeps the AI's raw reply and the server's warnings (Vercel's free plan keeps logs 1 hour); never sent to the apps; viewable in the Django admin.
   7. 8.7 *Optional:* multi-step tools (past days, USDA lookup). No MCP.
 - The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
 - This phase can run in parallel with Phases 4–7 once Phase 2 is done, because it doesn't touch the apps.
