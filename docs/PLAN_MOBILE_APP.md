@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0 a 7 completadas** (2026-12-15) — Fase 8 en curso; Fase C (Capi, la mascota) implementada y verificada el 2026-12-21, pendiente de merge; después, Fase 9 (publicación)
+> Status: **Fases 0 a 8 y C completadas** (Fase 8 cerrada el 2026-12-26, sin el paso opcional 8.7; Capi el 2026-12-21). Siguiente: Fase 9 (publicación)
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -145,7 +145,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
      - 8.4b Invalid nutrition values (added 2026-12-21): no more foods saved as 0 or shown as NaN; user-stated macros recorded as given.
   5. 8.5 Reliable structured output. Decided 2026-12-22: no strict/JSON mode (a real check showed +38% tokens and errors on fallback models; the only real failures were 7 replies cut by the token limit). Instead, the user never sees the raw AI reply: cut or unreadable replies get a clear message.
   6. 8.6 Observability. Decided 2026-12-26: own database, no LangSmith. Each AI message keeps the AI's raw reply and the server's warnings (Vercel's free plan keeps logs 1 hour); never sent to the apps; viewable in the Django admin.
-  7. 8.7 *Optional:* multi-step tools (past days, USDA lookup). No MCP.
+  7. 8.7 *Optional:* multi-step tools (past days, USDA lookup). No MCP. Not done (decided 2026-12-26): 0 questions about other days in 286 user messages, and a tool call doubles the AI calls. Revisit with real usage, which 8.6 now records. Phase 8 closed.
 - The AI and the Groq key stay on the backend only; the mobile app never calls the LLM directly.
 - This phase can run in parallel with Phases 4–7 once Phase 2 is done, because it doesn't touch the apps.
 
@@ -202,7 +202,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 5. Chat | ✅ (antes del 2026-12-13) | ✅ 2026-12-14 | ✅ 2026-12-14 | #21 (texto), #22 (voz), #23 (escaneo) |
 | 6. Other screens | ✅ (antes del 2026-12-14) | ✅ 2026-12-14 | ✅ 2026-12-14 | #24 |
 | 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
-| 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ☐ | ☐ | |
+| 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ✅ 2026-12-26 (8.1–8.6; 8.7 no se hizo) | ✅ 2026-12-26 (cada paso con prueba real o en producción) | #29 (8.1–8.4), #31 (8.4b), #33 (8.5), #34 (8.6) |
 | C. Capi (mascot) | ✅ 2026-12-18 (`docs/phaseC-capi-analysis.md`) | ✅ 2026-12-21 | ✅ 2026-12-21 (Expo Go en iPhone y Android; APK en Android; ícono y pantalla de inicio en iPhone, en la Fase 9) | #30 |
 | 9. Release | ☐ | ☐ | ☐ | |
 
