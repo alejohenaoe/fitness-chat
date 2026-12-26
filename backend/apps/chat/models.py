@@ -35,6 +35,10 @@ class ChatMessage(models.Model):
     extracted_data = models.JSONField(default=dict, blank=True)
     nlp_processed = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Fase 8.6, solo en los mensajes de la IA: su respuesta tal cual llegó y los avisos del servidor
+    # (apps/ai/events.py), para revisar después qué pasó. Nunca se envían a los clientes (serializers.py).
+    ai_raw = models.TextField(blank=True, default="")
+    ai_events = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["created_at"]

@@ -20,6 +20,7 @@ from .date_utils import resolve_event_date
 from .corrections import apply_changes
 from groq import RateLimitError
 from apps.ai.service import AIService, TRANSCRIPTION_MODEL
+from apps.ai.events import collect
 from apps.ai.usage import record_usage
 from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
@@ -181,10 +182,21 @@ class ChatSessionMessagesView(APIView):
         return Response(ChatMessageSerializer(session.messages.all(), many=True).data)
 
 
+def _raw(ai) -> str:
+    raw = getattr(ai, "last_raw", None)
+    return raw if isinstance(raw, str) else ""
+
+
 class ChatMessageView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # Los avisos del servidor de este mensaje se guardan con la respuesta de la IA (Fase 8.6).
+        with collect() as events:
+            self._events = events
+            return self._post(request)
+
+    def _post(self, request):
         message_content = request.data.get("message", "").strip()
         if not message_content:
             return Response({"error": "El mensaje no puede estar vacio"}, status=400)
@@ -344,6 +356,8 @@ class ChatMessageView(APIView):
             content=result.get("message", "No pude procesar esa informacion."),
             message_type=result.get("message_type", "text"),
             extracted_data=assistant_extracted,
+            ai_raw=_raw(ai),
+            ai_events=list(self._events),
         )
         totals = self._daily_context(user, today)
         target = user.profile.daily_calorie_target or 1
@@ -439,6 +453,11 @@ class ChatScanView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        with collect() as events:
+            self._events = events
+            return self._post(request)
+
+    def _post(self, request):
         image_file = request.FILES.get("image")
         if not image_file:
             return Response({"error": "Se requiere una imagen"}, status=400)
@@ -526,6 +545,8 @@ class ChatScanView(APIView):
             content=result.get("message", "Etiqueta escaneada correctamente."),
             message_type=result.get("message_type", "food_log"),
             extracted_data=assistant_extracted,
+            ai_raw=_raw(ai),
+            ai_events=list(self._events),
         )
 
         totals = self._daily_context(user, today)

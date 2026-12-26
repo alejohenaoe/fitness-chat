@@ -5,7 +5,8 @@ from .models import ChatSession, ChatMessage
 class ChatMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChatMessage
-        fields = "__all__"
+        # Solo para revisión interna (Fase 8.6): la app y la web no los necesitan.
+        exclude = ("ai_raw", "ai_events")
 
 
 class ChatSessionSerializer(serializers.ModelSerializer):

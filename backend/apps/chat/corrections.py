@@ -7,6 +7,7 @@ la IA no vuelve a estimar nada.
 """
 import logging
 
+from apps.ai.events import record
 from apps.ai.service import _number, _per_100g_values
 from apps.exercise.models import ExerciseLog
 from apps.nutrition.models import MealLog
@@ -116,7 +117,7 @@ def apply_changes(user, result: dict, day_start, day_end, weight_kg, calculate_c
         obj = qs.filter(id=log_id).first()
         if obj is None:
             out["not_found"] += 1
-            logger.warning("chat_change_not_found id=%s user=%s", log_id, user.pk)
+            record(logger, "warning", "chat_change_not_found", {"id": log_id, "user": user.pk})
         return obj
 
     for log_id, op in _ids(result.get("updated_foods")):
