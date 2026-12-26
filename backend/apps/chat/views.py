@@ -21,6 +21,8 @@ from .corrections import apply_changes
 from groq import RateLimitError
 from apps.ai.service import AIService, TRANSCRIPTION_MODEL
 from apps.ai.events import collect
+from apps.ai.limits import (CHAT_LIMIT_MESSAGE, MESSAGE_TOO_LONG, VOICE_LIMIT_MESSAGE,
+                             chat_limit_reached, voice_limit_reached)
 from apps.ai.usage import record_usage
 from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
@@ -137,6 +139,33 @@ def _error_flag(usage) -> dict:
     return {}
 
 
+def _reply_without_ai(view, user, session, today, user_message, text):
+    """Responde en el chat sin llamar a la IA (tope diario o mensaje muy largo).
+
+    Va como un mensaje normal del asistente, con la misma forma de respuesta: las apps ya instaladas
+    lo muestran sin cambios. La marca ai_error lo deja fuera del historial que ve la IA.
+    """
+    assistant_message = ChatMessage.objects.create(
+        session=session, role="assistant", content=text, message_type="text",
+        extracted_data={"ai_error": True},
+    )
+    totals = view._daily_context(user, today)
+    target = user.profile.daily_calorie_target or 1
+    net = totals["calories_consumed"] - totals["calories_burned"]
+    return Response({
+        "user_message": ChatMessageSerializer(user_message).data,
+        "assistant_message": ChatMessageSerializer(assistant_message).data,
+        "daily_update": {
+            **totals,
+            "net_calories": net,
+            "calorie_target": target,
+            "progress_pct": min(100, round((net / target) * 100)),
+        },
+        "foods_logged": [],
+        "exercises_logged": [],
+    })
+
+
 def calculate_calories_burned(exercise_type, intensity, duration_minutes, weight_kg):
     met = MET_VALUES.get(exercise_type, MET_VALUES["other"]).get(intensity, 4)
     hours = duration_minutes / 60
@@ -221,6 +250,10 @@ class ChatMessageView(APIView):
         user_message = ChatMessage.objects.create(
             session=session, role="user", content=message_content
         )
+        if len(message_content) > settings.CHAT_MESSAGE_MAX_CHARS:
+            return _reply_without_ai(self, user, session, today, user_message, MESSAGE_TOO_LONG)
+        if chat_limit_reached(user, user_tz):
+            return _reply_without_ai(self, user, session, today, user_message, CHAT_LIMIT_MESSAGE)
 
         daily_context = self._daily_context(user, today)
         # Historial: los últimos mensajes de hoy (sin el actual), para entender "eso" o "2 más de esos".
@@ -433,6 +466,10 @@ class ChatTranscribeView(APIView):
         if not ext:
             return Response({"error": "Formato de audio no soportado"}, status=415)
 
+        user_tz = getattr(request.user.profile, "timezone", "America/Bogota") or "America/Bogota"
+        if voice_limit_reached(request.user, user_tz):
+            return Response({"error": VOICE_LIMIT_MESSAGE}, status=429)
+
         # Whisper no se mide en tokens: solo se registra la solicitud y su resultado.
         try:
             text = AIService().transcribe_audio(f"nota.{ext}", audio.read())
@@ -487,6 +524,11 @@ class ChatScanView(APIView):
         buf = BytesIO()
         img.convert("RGB").save(buf, format="JPEG", quality=80)
         image_data = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+        if chat_limit_reached(user, user_tz):
+            user_message.extracted_data = {"image_data": image_data}
+            user_message.save()
+            return _reply_without_ai(self, user, session, today, user_message, CHAT_LIMIT_MESSAGE)
 
         ai = AIService()
         result = ai.process_image(
