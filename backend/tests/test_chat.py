@@ -1012,7 +1012,7 @@ class FormatHistoryTests(TestCase):
                 "extracted_exercises": [{"name": "correr", "duration_minutes": 30}]}},
         ])
         self.assertEqual(text, "- Usuario: Almorcé salmón con quinoa\n"
-                               "- Asistente: Registrado, Ana 😊 [registró: salmón a la plancha 150g, quinoa 100g, correr 30min]")
+                               "- Asistente: Registrado, Ana [registró: salmón a la plancha 150g, quinoa 100g, correr 30min]")
 
     def test_errors_are_excluded(self):
         text = self._fmt([
@@ -1066,7 +1066,7 @@ class InternalNoteNeverShownTests(TestCase):
             "extracted_foods": [], "extracted_exercises": []}))
         result = AIService().process_user_message("y un café", make_user().profile, _PROFILE_CONTEXT,
                                                   timezone.now(), "register", history=[])
-        self.assertEqual(result["message"], "Registrado, Ana 😊")
+        self.assertEqual(result["message"], "Registrado, Ana")  # sin el emoji (Fase E)
 
 
 # ── Paso 8.4: corregir y borrar registros de hoy desde el chat ──────────────

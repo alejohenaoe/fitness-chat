@@ -310,7 +310,8 @@ def _format_history(history) -> str:
         if role == "assistant":
             if data.get("ai_error") or content.startswith(_ERROR_REPLIES):
                 continue
-            line = f"- Asistente: {_short(content)}"
+            # Sin emojis: si la IA ve los de antes, tiende a imitarlos (Fase E).
+            line = f"- Asistente: {_short(_strip_emojis(content)[0])}"
             summary = _registered_summary(data)
             if summary:
                 line += f" [registró: {summary}]"
@@ -331,6 +332,34 @@ def _format_history(history) -> str:
     return "\n".join(lines) or "(todavía no hay mensajes hoy)"
 
 
+# Fase E: la app no muestra emojis (delatan que se hizo con IA). Los prompts ya los prohíben; esto es la red de
+# seguridad. Solo rangos de emojis: nunca tildes, ñ, ¿, ¡, °, flechas ni ✓ (U+2713).
+_EMOJI_RE = re.compile(
+    "["
+    "\U0001F000-\U0001FAFF"  # caras, gestos, comida, animales, banderas, tonos de piel
+    "\u2600-\u2712\u2714-\u27BF"  # símbolos y dingbats: ☕ ♂ ✅ ✨ ❤ (menos ✓)
+    "\u231A\u231B\u23E9-\u23F3\u23F8-\u23FA"  # ⌚ ⌛ ⏰ ⏳
+    "\u2B1B\u2B1C\u2B50\u2B55"  # ⬛ ⬜ ⭐ ⭕
+    "\u203C\u2049"  # ‼ ⁉
+    "\uFE0F\u200D\u20E3"  # variantes, uniones y teclas de los emojis compuestos
+    "\U000E0020-\U000E007F"  # etiquetas de banderas
+    "]"
+)
+_EMPTY_AFTER_EMOJIS = "Listo."
+
+
+def _strip_emojis(text: str):
+    """Quita los emojis de un texto y arregla los espacios. Devuelve (texto, emojis quitados)."""
+    removed = "".join(_EMOJI_RE.findall(text))
+    if not removed:
+        return text, ""
+    cleaned = _EMOJI_RE.sub("", text)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"[ \t]+([.,;:!?)])", r"\1", cleaned)
+    cleaned = "\n".join(line.strip() for line in cleaned.split("\n")).strip()
+    return cleaned, removed
+
+
 def _normalize_result(parsed: dict, user_mode: str, user_message=None) -> dict:
     """Completa los campos que la IA ya no envía, para que la respuesta conserve su formato.
 
@@ -343,6 +372,11 @@ def _normalize_result(parsed: dict, user_mode: str, user_message=None) -> dict:
     if isinstance(parsed["message"], str):
         # La IA podría imitar el resumen interno del historial: el usuario nunca debe verlo.
         parsed["message"] = _INTERNAL_NOTE_RE.sub("", parsed["message"]).strip()
+        parsed["message"], removed = _strip_emojis(parsed["message"])
+        if removed:
+            if not parsed["message"]:
+                parsed["message"] = _EMPTY_AFTER_EMOJIS
+            record(logger, "info", "ai_emoji_removed", {"emojis": removed, "mode": user_mode})
     parsed.setdefault("message_type", "text")
     parsed.setdefault("extracted_foods", [])
     parsed.setdefault("extracted_exercises", [])

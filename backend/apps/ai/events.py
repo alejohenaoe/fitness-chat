@@ -18,6 +18,7 @@ CODES = {
     "ai_energy_mismatch": "Calorías de la IA no cuadran con sus macros",
     "ai_json_recovered": "JSON rescatado de entre texto de más",
     "ai_unreadable_response": "Respuesta de la IA ilegible o cortada",
+    "ai_emoji_removed": "Emojis quitados de la respuesta de la IA",
     "chat_change_not_found": "Corrección o borrado de un registro que no existe",
     "voice_transcription_failed": "Nota de voz rechazada o fallida (motivo de Groq)",
 }
