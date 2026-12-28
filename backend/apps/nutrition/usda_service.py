@@ -46,7 +46,11 @@ def _score_result(food: dict) -> int:
 
 
 class USDAService:
-    """Look up food nutrition data from USDA FoodData Central with fallback chain."""
+    """Look up food nutrition data from USDA FoodData Central with fallback chain.
+
+    Sin uso desde el 2026-12-28: ni el chat ni el escaneo lo llaman (ver «Deuda técnica» en el README). Si se vuelve a
+    usar, mandar la clave en la cabecera `X-Api-Key`: en `params` queda escrita en los logs de Vercel.
+    """
 
     def search_food(self, name: str) -> dict[str, Any] | None:
         """
@@ -128,6 +132,12 @@ class USDAService:
           - "scan": USDA only fills gaps (quantity_grams = label serving size, label values are authoritative)
         """
         name = food_data.get("name", "")
+
+        def label(key: str, fallback: float) -> float:
+            # Solo se rellena lo que falta: un 0 de la etiqueta es un dato, no un hueco.
+            value = food_data.get(key)
+            return fallback if value is None else value
+
         search_name = food_data.get("name_en", "") or name
         quantity_grams = food_data.get("quantity_grams") or 100.0
 
@@ -138,10 +148,10 @@ class USDAService:
             if source == "scan":
                 return {
                     **food_data,
-                    "calories_estimated": food_data.get("calories_estimated") or round(usda["calories_per_100g"] * scale, 1),
-                    "protein_g": food_data.get("protein_g") or round(usda["protein_per_100g"] * scale, 1),
-                    "carbs_g": food_data.get("carbs_g") or round(usda["carbs_per_100g"] * scale, 1),
-                    "fat_g": food_data.get("fat_g") or round(usda["fat_per_100g"] * scale, 1),
+                    "calories_estimated": label("calories_estimated", round(usda["calories_per_100g"] * scale, 1)),
+                    "protein_g": label("protein_g", round(usda["protein_per_100g"] * scale, 1)),
+                    "carbs_g": label("carbs_g", round(usda["carbs_per_100g"] * scale, 1)),
+                    "fat_g": label("fat_g", round(usda["fat_per_100g"] * scale, 1)),
                     "nutrition_source": "label",
                     "nutrition_confidence": "high",
                     "usda_fdc_id": usda["fdc_id"],
@@ -182,10 +192,10 @@ class USDAService:
             if source == "scan":
                 return {
                     **food_data,
-                    "calories_estimated": food_data.get("calories_estimated") or local_calories,
-                    "protein_g": food_data.get("protein_g") or round(local["protein_per_100g"] * scale, 1),
-                    "carbs_g": food_data.get("carbs_g") or round(local["carbs_per_100g"] * scale, 1),
-                    "fat_g": food_data.get("fat_g") or round(local["fat_per_100g"] * scale, 1),
+                    "calories_estimated": label("calories_estimated", local_calories),
+                    "protein_g": label("protein_g", round(local["protein_per_100g"] * scale, 1)),
+                    "carbs_g": label("carbs_g", round(local["carbs_per_100g"] * scale, 1)),
+                    "fat_g": label("fat_g", round(local["fat_per_100g"] * scale, 1)),
                     "nutrition_source": "label",
                     "nutrition_confidence": "high",
                     "usda_fdc_id": None,

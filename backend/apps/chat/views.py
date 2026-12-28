@@ -27,7 +27,6 @@ from apps.ai.limits import (CHAT_LIMIT_MESSAGE, MESSAGE_TOO_LONG, VOICE_LIMIT_ME
 from apps.ai.usage import record_usage
 from apps.ai.models import TrainingExample
 from apps.nutrition.models import MealLog
-from apps.nutrition.usda_service import USDAService
 from apps.exercise.models import ExerciseLog
 
 # Bajo apps.ai para salir por el mismo log que el consumo de la IA (settings.LOGGING).
@@ -558,12 +557,13 @@ class ChatScanView(APIView):
             current_time=now,
         )
         record_usage(user, "scan", ai.last_usage)
-        usda_svc = USDAService()
 
+        # Los valores de la etiqueta se guardan tal cual (también un 0). USDA ya no se consulta: en los escaneos
+        # reales no rellenaba nada útil y a veces cambiaba un 0 de la etiqueta (usda_service.py queda sin uso).
         enriched_foods = []
         if result.get("extracted_foods"):
             for food in result["extracted_foods"]:
-                food = usda_svc.enrich_food(food, source="scan")
+                food = {**food, "nutrition_source": "label", "nutrition_confidence": "high", "usda_fdc_id": None}
                 enriched_foods.append(food)
                 event_date = resolve_event_date(food.get("event_date"), now, user_tz)
                 event_session, _ = ChatSession.objects.get_or_create(user=user, date=event_date)

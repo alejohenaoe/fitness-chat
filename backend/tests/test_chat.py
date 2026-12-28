@@ -204,9 +204,8 @@ class ChatScanTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.json())
 
-    @patch("apps.chat.views.USDAService")
     @patch("apps.chat.views.AIService")
-    def test_scan_creates_meal_log_and_returns_contract(self, mock_ai, mock_usda):
+    def test_scan_creates_meal_log_and_returns_contract(self, mock_ai):
         mock_ai.return_value.process_image.return_value = {
             "message": "Avena instantánea: 150 kcal por porción.",
             "extracted_foods": [{
@@ -220,7 +219,6 @@ class ChatScanTests(TestCase):
             "daily_analysis": {"status": "on_track", "short_message": "",
                                "recommendations": [], "next_meal_suggestion": ""},
         }
-        mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
 
         resp = self.client.post("/api/v1/chat/scan/",
                                 {"image": _make_jpeg_file()}, format="multipart")
@@ -315,9 +313,8 @@ class AIUsageRecordingTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(MealLog.objects.filter(user=self.user).count(), 1)
 
-    @patch("apps.chat.views.USDAService")
     @patch("apps.chat.views.AIService")
-    def test_scan_records_usage(self, mock_ai, mock_usda):
+    def test_scan_records_usage(self, mock_ai):
         mock_ai.return_value.process_image.return_value = {
             "message": "ok", "extracted_foods": [], "extracted_exercises": [],
             "message_type": "food_log", "daily_analysis": {},
@@ -794,10 +791,8 @@ class Per100gEndToEndTests(TestCase):
         self.assertEqual(set(data), {"user_message", "assistant_message", "daily_update",
                                      "foods_logged", "exercises_logged"})
 
-    @patch("apps.chat.views.USDAService")
-    def test_scan_is_not_rescaled(self, mock_usda, mock_groq):
+    def test_scan_is_not_rescaled(self, mock_groq):
         # La etiqueta da valores por porción: el escaneo no manda valores por 100 g y no se recalcula.
-        mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
         mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps({
             "message": "Avena: 150 kcal por porción.", "message_type": "food_log", "extracted_exercises": [],
             "extracted_foods": [{"name": "Avena", "quantity_grams": 40, "meal_type": "breakfast",
@@ -1440,9 +1435,7 @@ class ObservabilityTests(TestCase):
         record(log, "warning", "ai_energy_mismatch", {"food": "pollo"})
         log.warning.assert_called_once_with("ai_energy_mismatch %s", '{"food": "pollo"}')
 
-    @patch("apps.chat.views.USDAService")
-    def test_scan_saves_raw_and_events(self, mock_usda, mock_groq):
-        mock_usda.return_value.enrich_food.side_effect = lambda food, **kw: food
+    def test_scan_saves_raw_and_events(self, mock_groq):
         content = '{"message": "Etiqueta de av'
         mock_groq.return_value.chat.completions.create.return_value = _groq_response(content, finish_reason="length")
         with patch("apps.ai.service.logger"):

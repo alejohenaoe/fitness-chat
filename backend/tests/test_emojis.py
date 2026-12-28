@@ -121,8 +121,7 @@ class EmojiViewTests(TestCase):
                  "extracted_foods": [{"name": "Avena", "quantity_grams": 40, "meal_type": "breakfast",
                                       "calories_estimated": 150, "protein_g": 5, "carbs_g": 27, "fat_g": 3}]}
         mock_groq.return_value.chat.completions.create.return_value = _groq_response(json.dumps(reply))
-        with patch("apps.ai.service.logger"), patch("apps.chat.views.USDAService") as usda:
-            usda.return_value.enrich_food.side_effect = lambda food, **kw: food
+        with patch("apps.ai.service.logger"):
             data = self.client.post("/api/v1/chat/scan/", {"image": _make_jpeg_file()}, format="multipart").json()
         self.assertEqual(data["assistant_message"]["content"], "Avena: 150 kcal por porción")
 
