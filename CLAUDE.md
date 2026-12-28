@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 FitnessChat: AI-assisted nutrition/exercise tracker. Users log meals and workouts in natural language (Spanish); an LLM extracts structured data, which is persisted and shown as daily progress. Three clients/services live in this repo:
 
-- `backend/` — Django 5.1 + DRF + SimpleJWT, PostgreSQL. Deployed as a Vercel Python serverless function (`backend/api/index.py`, `backend/vercel.json`) against Supabase Postgres.
+- `backend/` — Django 5.2 (LTS) + DRF + SimpleJWT, PostgreSQL. Deployed as a Vercel Python serverless function (`backend/api/index.py`, `backend/vercel.json`) against Supabase Postgres.
 - `frontend/` — React 18 + TS + Vite + Tailwind + Zustand + TanStack Query, installable PWA (`vite-plugin-pwa`). Deployed on Vercel; `frontend/vercel.json` proxies `/api`, `/admin`, `/static` to the backend project.
 - `mobile/` — Expo (SDK 58) + Expo Router + NativeWind app, in progress (see `docs/PLAN_MOBILE_APP.md`). Has its own `mobile/CLAUDE.md` / `mobile/AGENTS.md` with Expo-specific rules — follow them when working there.
 
