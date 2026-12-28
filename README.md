@@ -9,7 +9,7 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 
 | Capa | Tecnología |
 |---|---|
-| Backend | Django 5.1 · Django REST Framework 3.15 · SimpleJWT 5.3 · PostgreSQL |
+| Backend | Django 5.2 LTS · Django REST Framework 3.16 · SimpleJWT 5.5 · PostgreSQL |
 | IA | Groq API (GPT OSS 120B / Qwen 3.8 27B / Whisper) |
 | Web | React 18 · TypeScript · Vite 6 · Tailwind CSS · Zustand 5 · TanStack Query 5 · PWA (`vite-plugin-pwa`) |
 | Mobile (en pruebas, sin publicar) | Expo SDK 58 · Expo Router · NativeWind · Reanimated · react-native-svg · expo-secure-store · jest-expo · EAS Build |
@@ -230,6 +230,7 @@ Anotados para más adelante; no se están trabajando ahora.
 - **Texto del límite de voz en las apps.** Al llegar al tope de notas de voz (429), las apps dicen «Intenta en unos minutos», aunque el tope es diario. Arreglo en el cliente (web y móvil).
 - **Zona horaria fija en Bogotá.** El chat calcula «hoy» con la zona del perfil, pero los totales del día (chat, comidas, ejercicio y dashboard) usan `America/Bogota` fija, en 5 sitios. Hoy no se nota: ningún cliente envía la zona y el API no deja cambiarla, así que todos los usuarios quedan en Bogotá. Para alguien en otro país, el día cambia a la hora de Bogotá. Arreglo: una sola función para el rango del día según el perfil, y que la app envíe la zona del teléfono.
 - **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA solo se consulta al escanear etiquetas, y ahí solo rellena lo que falte. Usarlo en el chat haría más lenta cada respuesta y necesitaría otra vez el nombre en inglés, que se quitó en la Fase 8.2. Por medir antes de decidir.
+- **Limpieza de tokens vencidos.** Desde SimpleJWT 5.5 se guarda también cada token de refresco nuevo, así que la tabla `token_blacklist_outstandingtoken` crece con el uso (178 filas el 2026-12-28, 142 vencidas). Pequeño por ahora; arreglo: correr `python manage.py flushexpiredtokens` de vez en cuando.
 - **Lint de la app móvil.** `npx expo lint` marca 8 errores de la Fase 5 (notas de voz) en `ChatInput.tsx` y `useVoiceRecorder.ts`.
 - **Versiones de parche.** `expo-doctor` pide alinear `expo`, `expo-router` y `react-native-worklets` (`npx expo install --fix`).
 - `apps/ai/classifier.py` y el comando `retrain_classifier` siguen en el código, pero ya no se usan en el chat. Como `numpy` y `scikit-learn` se quitaron de `requirements.txt`, ese comando no funciona.
