@@ -680,7 +680,6 @@ class AIService:
             '  "message": "Resumen en español de lo que se encontró en la etiqueta",\n'
             '  "extracted_foods": [{\n'
             '    "name": "Nombre del producto en español",\n'
-            '    "name_en": "Nombre del producto en inglés para búsqueda USDA",\n'
             '    "quantity_grams": SOLO_EL_NUMERO_EJ_40,\n'
             '    "quantity_description": "ej: 1 porción (40g)",\n'
             '    "meal_type": "other",\n'

@@ -187,9 +187,8 @@ class ScanLimitTests(TestCase):
         self.user = make_user()
         self.client, _, _ = authed_client(self.user)
 
-    @patch("apps.chat.views.USDAService")
     @patch("apps.chat.views.AIService")
-    def test_scan_at_limit_replies_without_the_ai(self, mock_ai, mock_usda):
+    def test_scan_at_limit_replies_without_the_ai(self, mock_ai):
         _use(self.user, kind="register", n=20)
         resp = self.client.post("/api/v1/chat/scan/", {"image": _make_jpeg_file()}, format="multipart")
         self.assertEqual(resp.status_code, 200)

@@ -20,11 +20,11 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 
 - **Chat con dos modos** — *Registrar* (extrae comidas y ejercicios y los guarda) o *Preguntar* (responde sin guardar nada). El modo lo elige el usuario en la interfaz.
 - **Historial y correcciones** — la IA ve los últimos mensajes del día y los registros de hoy, así que entiende «2 más de esos» y puede corregir o borrar un registro desde el chat sin duplicarlo.
-- **Registro de comidas** — nombre, cantidad (gramos + descripción libre), tipo de comida y macros, con fuente (`usda` / `local` / `llm`) y nivel de confianza.
+- **Registro de comidas** — nombre, cantidad (gramos + descripción libre), tipo de comida y macros, con fuente (`llm` en el chat, `label` en el escaneo; `usda` y `local` en registros viejos) y nivel de confianza.
 - **Registro de ejercicio** — tipo de actividad, duración, intensidad y calorías quemadas (si el modelo no las estima, se calculan en el backend).
 - **Fechas en lenguaje natural** — "ayer cené…" se guarda en el día correcto, según la zona horaria del perfil (por defecto `America/Bogota`).
 - **Notas de voz** — transcripción con Whisper (`POST /chat/transcribe/`).
-- **Escaneo de etiquetas nutricionales** — foto de la etiqueta analizada con un modelo de visión (`POST /chat/scan/`). La foto se reduce en el cliente para respetar el límite de ~4.5 MB por petición de Vercel.
+- **Escaneo de etiquetas nutricionales** — foto de la etiqueta analizada con un modelo de visión (`POST /chat/scan/`). Los valores de la etiqueta se guardan tal cual. La foto se reduce en el cliente para respetar el límite de ~4.5 MB por petición de Vercel.
 - **Topes diarios por usuario** — 20 mensajes del chat y escaneos, y 10 notas de voz al día, pensados para la beta (máx. 10 usuarios) con la cuenta gratuita de Groq. Al llegar al tope, el chat responde sin llamar a la IA. Se cuentan en la tabla `AIUsage` (`apps/ai/limits.py`); los mensajes de más de 1000 caracteres también se responden sin IA.
 - **Hoy** — marcador compacto del día (calorías y macros frente a los objetivos) y recibos de lo registrado.
 - **Progreso** — vistas Hoy, Semana y Mes.
@@ -81,7 +81,7 @@ cp .env.example .env
 | `POSTGRES_DB / POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_HOST / POSTGRES_PORT` | Postgres local o Docker |
 | `JWT_ACCESS_TOKEN_LIFETIME_MINUTES` / `JWT_REFRESH_TOKEN_LIFETIME_DAYS` | Duración de los tokens |
 | `GROQ_API_KEY` | API key de [Groq](https://console.groq.com) |
-| `USDA_API_KEY` | Opcional |
+| `USDA_API_KEY` | Opcional (sin uso desde 2026-12-28) |
 | `AI_DAILY_CHAT_LIMIT` / `AI_DAILY_VOICE_LIMIT` | Topes diarios por usuario (por defecto 20 y 10; `0` quita el tope) |
 | `AI_LIMIT_EXEMPT_USER_IDS` | Ids de usuario sin tope, separados por comas (p. ej. la cuenta de desarrollo) |
 | `CHAT_MESSAGE_MAX_CHARS` | Largo máximo de un mensaje del chat (por defecto 1000) |
@@ -229,9 +229,10 @@ Anotados para más adelante; no se están trabajando ahora.
 - **Capacidad de Groq para publicar.** La cuenta gratuita aguanta unos 200 mensajes de IA al día en total (100 llamadas y 200K tokens diarios por modelo, 8K tokens por minuto). Alcanza para la beta de 10 usuarios; para publicar en las tiendas haría falta el plan de pago (Fase 9).
 - **Texto del límite de voz en las apps.** Al llegar al tope de notas de voz (429), las apps dicen «Intenta en unos minutos», aunque el tope es diario. Arreglo en el cliente (web y móvil).
 - **Zona horaria fija en Bogotá.** El chat calcula «hoy» con la zona del perfil, pero los totales del día (chat, comidas, ejercicio y dashboard) usan `America/Bogota` fija, en 5 sitios. Hoy no se nota: ningún cliente envía la zona y el API no deja cambiarla, así que todos los usuarios quedan en Bogotá. Para alguien en otro país, el día cambia a la hora de Bogotá. Arreglo: una sola función para el rango del día según el perfil, y que la app envíe la zona del teléfono.
-- **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA solo se consulta al escanear etiquetas, y ahí solo rellena lo que falte. Usarlo en el chat haría más lenta cada respuesta y necesitaría otra vez el nombre en inglés, que se quitó en la Fase 8.2. Por medir antes de decidir.
+- **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA no se consulta en ningún lado. Usarlo en el chat haría más lenta cada respuesta, necesitaría otra vez el nombre en inglés (quitado en la Fase 8.2) y encuentra mal los platos locales. Por medir antes de decidir.
 - **Limpieza de tokens vencidos.** Desde SimpleJWT 5.5 se guarda también cada token de refresco nuevo, así que la tabla `token_blacklist_outstandingtoken` crece con el uso (178 filas el 2026-12-28, 142 vencidas). Pequeño por ahora; arreglo: correr `python manage.py flushexpiredtokens` de vez en cuando.
 - **Lint de la app móvil.** `npx expo lint` marca 8 errores de la Fase 5 (notas de voz) en `ChatInput.tsx` y `useVoiceRecorder.ts`.
 - **Versiones de parche.** `expo-doctor` pide alinear `expo`, `expo-router` y `react-native-worklets` (`npx expo install --fix`).
+- **USDA sin uso.** `apps/nutrition/usda_service.py` y la tabla local `FoodItem` (90 alimentos) siguen en el código, pero desde el 2026-12-28 el escaneo tampoco los usa: en los 10 escaneos reales USDA no rellenó nada y en uno cambió un 0 de la etiqueta. Si se vuelve a usar, mandar la clave en la cabecera `X-Api-Key`, no en la URL (queda en los logs de Vercel). `USDA_API_KEY` sigue configurada en Vercel, sin uso.
 - `apps/ai/classifier.py` y el comando `retrain_classifier` siguen en el código, pero ya no se usan en el chat. Como `numpy` y `scikit-learn` se quitaron de `requirements.txt`, ese comando no funciona.
 - El campo `streak_days` de `UserProfile` no se actualiza automáticamente.
