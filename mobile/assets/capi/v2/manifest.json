@@ -1,0 +1,1362 @@
+{
+  "name": "Capi",
+  "designVersion": "V2",
+  "basedOn": "../v1/manifest.json",
+  "note": "V2: todas las animaciones con técnicas de pixel art (pausas, anticipación, arcos, retraso de cabeza). Cada animación trae frameMs: la duración de cada cuadro en ms (si no existe, repartir duration_ms entre los cuadros como en la V1). feliz trae frameOffsetY: cuánto sube Capi en cada cuadro, en px a 8× (reemplaza al salto fijo de la V1). offsetX y anchorLeft funcionan igual que en la V1. Lo que no está aquí (runner, peek, burbujas, prioridad) se toma de v1/. quieto trae además blinks (parpadeo cada 3–6 s, a veces doble) y extras (acciones cortas al azar cada 8–15 s, sin repetir la anterior, elegidas por peso). Todas las extras empiezan y terminan en el cuadro 1 de quieto: reproducirlas solo cuando quieto esté en su cuadro 1.",
+  "pixelGrid": [
+    37,
+    40
+  ],
+  "scale": 8,
+  "states": {
+    "quieto": {
+      "duration_ms": 1480,
+      "loop": true,
+      "when": "Estado normal.",
+      "frames": [
+        "normal/quieto/quieto-1.png",
+        "normal/quieto/quieto-2.png",
+        "normal/quieto/quieto-3.png",
+        "normal/quieto/quieto-4.png"
+      ],
+      "frameMs": [
+        620,
+        120,
+        620,
+        120
+      ],
+      "blinks": {
+        "everyMs": [
+          3000,
+          6000
+        ],
+        "doubleChance": 0.2,
+        "single": {
+          "frames": [
+            "normal/quieto/blink/blink-1.png",
+            "normal/quieto/blink/blink-2.png",
+            "normal/quieto/blink/blink-3.png"
+          ],
+          "frameMs": [
+            50,
+            70,
+            50
+          ]
+        },
+        "double": {
+          "frames": [
+            "normal/quieto/blink2/blink2-1.png",
+            "normal/quieto/blink2/blink2-2.png",
+            "normal/quieto/blink2/blink2-3.png",
+            "normal/quieto/blink2/blink2-4.png",
+            "normal/quieto/blink2/blink2-5.png",
+            "normal/quieto/blink2/blink2-6.png",
+            "normal/quieto/blink2/blink2-7.png"
+          ],
+          "frameMs": [
+            50,
+            70,
+            50,
+            90,
+            40,
+            60,
+            40
+          ]
+        }
+      },
+      "extras": {
+        "waitMs": [
+          8000,
+          15000
+        ],
+        "noRepeat": true,
+        "items": [
+          {
+            "id": "estira",
+            "weight": 4,
+            "frames": [
+              "normal/quieto/extras/estira/estira-1.png",
+              "normal/quieto/extras/estira/estira-2.png",
+              "normal/quieto/extras/estira/estira-3.png",
+              "normal/quieto/extras/estira/estira-4.png",
+              "normal/quieto/extras/estira/estira-5.png",
+              "normal/quieto/extras/estira/estira-6.png"
+            ],
+            "frameMs": [
+              208,
+              176,
+              256,
+              832,
+              256,
+              224
+            ]
+          },
+          {
+            "id": "bostezo",
+            "weight": 3,
+            "frames": [
+              "normal/quieto/extras/bostezo/bostezo-1.png",
+              "normal/quieto/extras/bostezo/bostezo-2.png",
+              "normal/quieto/extras/bostezo/bostezo-3.png",
+              "normal/quieto/extras/bostezo/bostezo-4.png",
+              "normal/quieto/extras/bostezo/bostezo-5.png"
+            ],
+            "frameMs": [
+              256,
+              288,
+              1120,
+              352,
+              224
+            ]
+          },
+          {
+            "id": "banda",
+            "weight": 3,
+            "frames": [
+              "normal/quieto/extras/banda/banda-1.png",
+              "normal/quieto/extras/banda/banda-2.png",
+              "normal/quieto/extras/banda/banda-3.png",
+              "normal/quieto/extras/banda/banda-4.png",
+              "normal/quieto/extras/banda/banda-5.png",
+              "normal/quieto/extras/banda/banda-6.png",
+              "normal/quieto/extras/banda/banda-7.png"
+            ],
+            "frameMs": [
+              176,
+              176,
+              176,
+              176,
+              176,
+              416,
+              192
+            ]
+          },
+          {
+            "id": "salto",
+            "weight": 3,
+            "frames": [
+              "normal/quieto/extras/salto/salto-1.png",
+              "normal/quieto/extras/salto/salto-2.png",
+              "normal/quieto/extras/salto/salto-3.png",
+              "normal/quieto/extras/salto/salto-4.png",
+              "normal/quieto/extras/salto/salto-5.png",
+              "normal/quieto/extras/salto/salto-6.png"
+            ],
+            "frameMs": [
+              176,
+              176,
+              240,
+              144,
+              192,
+              208
+            ],
+            "frameOffsetY": [
+              0,
+              8,
+              16,
+              8,
+              0,
+              0
+            ]
+          },
+          {
+            "id": "tararea",
+            "weight": 3,
+            "frames": [
+              "normal/quieto/extras/tararea/tararea-1.png",
+              "normal/quieto/extras/tararea/tararea-2.png",
+              "normal/quieto/extras/tararea/tararea-3.png",
+              "normal/quieto/extras/tararea/tararea-4.png",
+              "normal/quieto/extras/tararea/tararea-5.png",
+              "normal/quieto/extras/tararea/tararea-6.png",
+              "normal/quieto/extras/tararea/tararea-7.png"
+            ],
+            "frameMs": [
+              192,
+              352,
+              320,
+              352,
+              320,
+              352,
+              224
+            ]
+          },
+          {
+            "id": "mariposa",
+            "weight": 1,
+            "frames": [
+              "normal/quieto/extras/mariposa/mariposa-1.png",
+              "normal/quieto/extras/mariposa/mariposa-2.png",
+              "normal/quieto/extras/mariposa/mariposa-3.png",
+              "normal/quieto/extras/mariposa/mariposa-4.png",
+              "normal/quieto/extras/mariposa/mariposa-5.png",
+              "normal/quieto/extras/mariposa/mariposa-6.png",
+              "normal/quieto/extras/mariposa/mariposa-7.png",
+              "normal/quieto/extras/mariposa/mariposa-8.png",
+              "normal/quieto/extras/mariposa/mariposa-9.png",
+              "normal/quieto/extras/mariposa/mariposa-10.png",
+              "normal/quieto/extras/mariposa/mariposa-11.png",
+              "normal/quieto/extras/mariposa/mariposa-12.png",
+              "normal/quieto/extras/mariposa/mariposa-13.png",
+              "normal/quieto/extras/mariposa/mariposa-14.png"
+            ],
+            "frameMs": [
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              208,
+              512,
+              192
+            ]
+          }
+        ]
+      }
+    },
+    "camina": {
+      "duration_ms": 698,
+      "loop": true,
+      "when": "Al cambiar de pestaña y en las cargas.",
+      "frames": [
+        "normal/camina/camina-1.png",
+        "normal/camina/camina-2.png",
+        "normal/camina/camina-3.png",
+        "normal/camina/camina-4.png",
+        "normal/camina/camina-5.png",
+        "normal/camina/camina-6.png",
+        "normal/camina/camina-7.png",
+        "normal/camina/camina-8.png"
+      ],
+      "frameMs": [
+        75,
+        87,
+        100,
+        87,
+        75,
+        87,
+        100,
+        87
+      ]
+    },
+    "feliz": {
+      "duration_ms": 1200,
+      "loop": true,
+      "when": "2,6 s después de registrar algo; salta (normal) siguiendo frameOffsetY. Gordito no salta.",
+      "frames": [
+        "normal/feliz/feliz-1.png",
+        "normal/feliz/feliz-2.png",
+        "normal/feliz/feliz-3.png",
+        "normal/feliz/feliz-4.png",
+        "normal/feliz/feliz-5.png",
+        "normal/feliz/feliz-6.png",
+        "normal/feliz/feliz-7.png"
+      ],
+      "frameMs": [
+        160,
+        100,
+        360,
+        130,
+        170,
+        130,
+        150
+      ],
+      "frameOffsetY": [
+        0,
+        8,
+        16,
+        8,
+        0,
+        0,
+        0
+      ]
+    },
+    "enmeta": {
+      "duration_ms": 1980,
+      "loop": true,
+      "when": "Ya se cumplió la meta de hoy (reemplaza a «lleno»). Ojitos de perrito.",
+      "frames": [
+        "normal/enmeta/enmeta-1.png",
+        "normal/enmeta/enmeta-2.png",
+        "normal/enmeta/enmeta-3.png",
+        "normal/enmeta/enmeta-4.png",
+        "normal/enmeta/enmeta-5.png",
+        "normal/enmeta/enmeta-6.png",
+        "normal/enmeta/enmeta-7.png",
+        "normal/enmeta/enmeta-8.png",
+        "normal/enmeta/enmeta-9.png",
+        "normal/enmeta/enmeta-10.png",
+        "normal/enmeta/enmeta-11.png",
+        "normal/enmeta/enmeta-12.png"
+      ],
+      "frameMs": [
+        200,
+        90,
+        90,
+        300,
+        300,
+        200,
+        90,
+        90,
+        250,
+        70,
+        150,
+        150
+      ]
+    },
+    "saluda": {
+      "duration_ms": 963,
+      "loop": true,
+      "when": "Al entrar y al despertarlo.",
+      "frames": [
+        "normal/saluda/saluda-1.png",
+        "normal/saluda/saluda-2.png",
+        "normal/saluda/saluda-3.png",
+        "normal/saluda/saluda-4.png",
+        "normal/saluda/saluda-5.png",
+        "normal/saluda/saluda-6.png",
+        "normal/saluda/saluda-7.png",
+        "normal/saluda/saluda-8.png",
+        "normal/saluda/saluda-9.png",
+        "normal/saluda/saluda-10.png",
+        "normal/saluda/saluda-11.png",
+        "normal/saluda/saluda-12.png"
+      ],
+      "frameMs": [
+        125,
+        66,
+        66,
+        125,
+        66,
+        66,
+        60,
+        66,
+        66,
+        125,
+        66,
+        66
+      ]
+    },
+    "escucha": {
+      "duration_ms": 1450,
+      "loop": true,
+      "when": "Mientras se graba una nota de voz.",
+      "frames": [
+        "normal/escucha/escucha-1.png",
+        "normal/escucha/escucha-2.png",
+        "normal/escucha/escucha-3.png",
+        "normal/escucha/escucha-4.png",
+        "normal/escucha/escucha-5.png",
+        "normal/escucha/escucha-6.png",
+        "normal/escucha/escucha-7.png",
+        "normal/escucha/escucha-8.png",
+        "normal/escucha/escucha-9.png",
+        "normal/escucha/escucha-10.png",
+        "normal/escucha/escucha-11.png",
+        "normal/escucha/escucha-12.png",
+        "normal/escucha/escucha-13.png",
+        "normal/escucha/escucha-14.png",
+        "normal/escucha/escucha-15.png",
+        "normal/escucha/escucha-16.png"
+      ],
+      "frameMs": [
+        140,
+        65,
+        65,
+        65,
+        65,
+        65,
+        65,
+        120,
+        110,
+        110,
+        110,
+        60,
+        110,
+        100,
+        100,
+        100
+      ],
+      "frameSize": [
+        400,
+        320
+      ],
+      "offsetX": 104
+    },
+    "escanea": {
+      "duration_ms": 1580,
+      "loop": true,
+      "when": "Mientras se lee una etiqueta.",
+      "frames": [
+        "normal/escanea/escanea-1.png",
+        "normal/escanea/escanea-2.png",
+        "normal/escanea/escanea-3.png",
+        "normal/escanea/escanea-4.png",
+        "normal/escanea/escanea-5.png",
+        "normal/escanea/escanea-6.png",
+        "normal/escanea/escanea-7.png",
+        "normal/escanea/escanea-8.png"
+      ],
+      "frameMs": [
+        520,
+        110,
+        80,
+        80,
+        520,
+        110,
+        80,
+        80
+      ]
+    },
+    "piensa": {
+      "duration_ms": 2310,
+      "loop": true,
+      "when": "Mientras la IA responde o transcribe. Globo de texto con puntos suspensivos.",
+      "frames": [
+        "normal/piensa/piensa-1.png",
+        "normal/piensa/piensa-2.png",
+        "normal/piensa/piensa-3.png",
+        "normal/piensa/piensa-4.png",
+        "normal/piensa/piensa-5.png",
+        "normal/piensa/piensa-6.png",
+        "normal/piensa/piensa-7.png",
+        "normal/piensa/piensa-8.png",
+        "normal/piensa/piensa-9.png",
+        "normal/piensa/piensa-10.png",
+        "normal/piensa/piensa-11.png",
+        "normal/piensa/piensa-12.png"
+      ],
+      "frameMs": [
+        110,
+        90,
+        220,
+        240,
+        110,
+        240,
+        110,
+        240,
+        420,
+        70,
+        260,
+        200
+      ],
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true
+    },
+    "duerme": {
+      "duration_ms": 2960,
+      "loop": true,
+      "when": "De noche o tras un rato sin usar la app.",
+      "frames": [
+        "normal/duerme/duerme-1.png",
+        "normal/duerme/duerme-2.png",
+        "normal/duerme/duerme-3.png",
+        "normal/duerme/duerme-4.png",
+        "normal/duerme/duerme-5.png",
+        "normal/duerme/duerme-6.png",
+        "normal/duerme/duerme-7.png",
+        "normal/duerme/duerme-8.png"
+      ],
+      "frameMs": [
+        560,
+        180,
+        560,
+        180,
+        560,
+        180,
+        560,
+        180
+      ]
+    },
+    "preocupa": {
+      "duration_ms": 3400,
+      "loop": true,
+      "when": "Sin conexión o si algo falla.",
+      "frames": [
+        "normal/preocupa/preocupa-1.png",
+        "normal/preocupa/preocupa-2.png",
+        "normal/preocupa/preocupa-3.png",
+        "normal/preocupa/preocupa-4.png",
+        "normal/preocupa/preocupa-5.png",
+        "normal/preocupa/preocupa-6.png",
+        "normal/preocupa/preocupa-7.png",
+        "normal/preocupa/preocupa-8.png",
+        "normal/preocupa/preocupa-9.png",
+        "normal/preocupa/preocupa-10.png",
+        "normal/preocupa/preocupa-11.png",
+        "normal/preocupa/preocupa-12.png",
+        "normal/preocupa/preocupa-13.png",
+        "normal/preocupa/preocupa-14.png",
+        "normal/preocupa/preocupa-15.png",
+        "normal/preocupa/preocupa-16.png",
+        "normal/preocupa/preocupa-17.png",
+        "normal/preocupa/preocupa-18.png",
+        "normal/preocupa/preocupa-19.png",
+        "normal/preocupa/preocupa-20.png",
+        "normal/preocupa/preocupa-21.png",
+        "normal/preocupa/preocupa-22.png",
+        "normal/preocupa/preocupa-23.png",
+        "normal/preocupa/preocupa-24.png"
+      ],
+      "frameMs": [
+        170,
+        90,
+        90,
+        90,
+        220,
+        280,
+        200,
+        140,
+        110,
+        70,
+        70,
+        70,
+        170,
+        280,
+        220,
+        150,
+        170,
+        110,
+        110,
+        110,
+        130,
+        110,
+        110,
+        130
+      ]
+    }
+  },
+  "scenes": {
+    "comer": {
+      "duration_ms": 2920,
+      "loop": false,
+      "when": "Al registrar una comida (meta sin cumplir), antes de la celebración. Una sola vez. Gordito: pizza.",
+      "frames": [
+        "normal/comer/comer-1.png",
+        "normal/comer/comer-2.png",
+        "normal/comer/comer-3.png",
+        "normal/comer/comer-4.png",
+        "normal/comer/comer-5.png",
+        "normal/comer/comer-6.png",
+        "normal/comer/comer-7.png",
+        "normal/comer/comer-8.png",
+        "normal/comer/comer-9.png",
+        "normal/comer/comer-10.png",
+        "normal/comer/comer-11.png",
+        "normal/comer/comer-12.png",
+        "normal/comer/comer-13.png",
+        "normal/comer/comer-14.png",
+        "normal/comer/comer-15.png",
+        "normal/comer/comer-16.png",
+        "normal/comer/comer-17.png",
+        "normal/comer/comer-18.png",
+        "normal/comer/comer-19.png",
+        "normal/comer/comer-20.png"
+      ],
+      "frameMs": [
+        160,
+        90,
+        70,
+        70,
+        90,
+        110,
+        300,
+        110,
+        80,
+        80,
+        90,
+        150,
+        220,
+        110,
+        150,
+        150,
+        150,
+        150,
+        110,
+        480
+      ],
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true
+    },
+    "anota": {
+      "duration_ms": 2150,
+      "loop": false,
+      "when": "Al registrar una comida con la meta ya cumplida: sostiene la libreta (espiral arriba), le pone el sello, la voltea y la muestra. Una sola vez. Texto: «Anotado. Meta de hoy cumplida.» Sin celebración.",
+      "frames": [
+        "normal/anota/anota-1.png",
+        "normal/anota/anota-2.png",
+        "normal/anota/anota-3.png",
+        "normal/anota/anota-4.png",
+        "normal/anota/anota-5.png",
+        "normal/anota/anota-6.png",
+        "normal/anota/anota-7.png",
+        "normal/anota/anota-8.png",
+        "normal/anota/anota-9.png",
+        "normal/anota/anota-10.png"
+      ],
+      "frameMs": [
+        260,
+        130,
+        220,
+        220,
+        110,
+        150,
+        70,
+        130,
+        260,
+        600
+      ],
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true
+    },
+    "meta": {
+      "duration_ms": 1800,
+      "loop": true,
+      "when": "Celebración grande al quedar a 150 kcal o menos de la meta. Presentación una vez (3 cuadros) y luego ciclo (4 cuadros) mientras dura la celebración (5 s).",
+      "frames": [
+        "normal/meta/meta-1.png",
+        "normal/meta/meta-2.png",
+        "normal/meta/meta-3.png",
+        "normal/meta/meta-4.png",
+        "normal/meta/meta-5.png",
+        "normal/meta/meta-6.png",
+        "normal/meta/meta-7.png",
+        "normal/meta/meta-8.png"
+      ],
+      "frameMs": [
+        300,
+        140,
+        80,
+        260,
+        340,
+        170,
+        340,
+        170
+      ],
+      "frameSize": [
+        360,
+        320
+      ],
+      "anchorLeft": true,
+      "intro": 4,
+      "loopFrames": 4,
+      "introMs": 780,
+      "loopMs": 1020
+    }
+  },
+  "gordito": {
+    "states": {
+      "quieto": {
+        "duration_ms": 1480,
+        "loop": true,
+        "when": "Estado normal.",
+        "frames": [
+          "gordito/quieto/quieto-1.png",
+          "gordito/quieto/quieto-2.png",
+          "gordito/quieto/quieto-3.png",
+          "gordito/quieto/quieto-4.png"
+        ],
+        "frameMs": [
+          620,
+          120,
+          620,
+          120
+        ],
+        "blinks": {
+          "everyMs": [
+            3000,
+            6000
+          ],
+          "doubleChance": 0.2,
+          "single": {
+            "frames": [
+              "gordito/quieto/blink/blink-1.png",
+              "gordito/quieto/blink/blink-2.png",
+              "gordito/quieto/blink/blink-3.png"
+            ],
+            "frameMs": [
+              50,
+              70,
+              50
+            ]
+          },
+          "double": {
+            "frames": [
+              "gordito/quieto/blink2/blink2-1.png",
+              "gordito/quieto/blink2/blink2-2.png",
+              "gordito/quieto/blink2/blink2-3.png",
+              "gordito/quieto/blink2/blink2-4.png",
+              "gordito/quieto/blink2/blink2-5.png",
+              "gordito/quieto/blink2/blink2-6.png",
+              "gordito/quieto/blink2/blink2-7.png"
+            ],
+            "frameMs": [
+              50,
+              70,
+              50,
+              90,
+              40,
+              60,
+              40
+            ]
+          }
+        },
+        "extras": {
+          "waitMs": [
+            8000,
+            15000
+          ],
+          "noRepeat": true,
+          "items": [
+            {
+              "id": "estira",
+              "weight": 4,
+              "frames": [
+                "gordito/quieto/extras/estira/estira-1.png",
+                "gordito/quieto/extras/estira/estira-2.png",
+                "gordito/quieto/extras/estira/estira-3.png",
+                "gordito/quieto/extras/estira/estira-4.png",
+                "gordito/quieto/extras/estira/estira-5.png",
+                "gordito/quieto/extras/estira/estira-6.png"
+              ],
+              "frameMs": [
+                208,
+                176,
+                256,
+                832,
+                256,
+                224
+              ]
+            },
+            {
+              "id": "bostezo",
+              "weight": 3,
+              "frames": [
+                "gordito/quieto/extras/bostezo/bostezo-1.png",
+                "gordito/quieto/extras/bostezo/bostezo-2.png",
+                "gordito/quieto/extras/bostezo/bostezo-3.png",
+                "gordito/quieto/extras/bostezo/bostezo-4.png",
+                "gordito/quieto/extras/bostezo/bostezo-5.png"
+              ],
+              "frameMs": [
+                256,
+                288,
+                1120,
+                352,
+                224
+              ]
+            },
+            {
+              "id": "banda",
+              "weight": 3,
+              "frames": [
+                "gordito/quieto/extras/banda/banda-1.png",
+                "gordito/quieto/extras/banda/banda-2.png",
+                "gordito/quieto/extras/banda/banda-3.png",
+                "gordito/quieto/extras/banda/banda-4.png",
+                "gordito/quieto/extras/banda/banda-5.png",
+                "gordito/quieto/extras/banda/banda-6.png",
+                "gordito/quieto/extras/banda/banda-7.png"
+              ],
+              "frameMs": [
+                176,
+                176,
+                176,
+                176,
+                176,
+                416,
+                192
+              ]
+            },
+            {
+              "id": "salto",
+              "weight": 3,
+              "frames": [
+                "gordito/quieto/extras/salto/salto-1.png",
+                "gordito/quieto/extras/salto/salto-2.png",
+                "gordito/quieto/extras/salto/salto-3.png",
+                "gordito/quieto/extras/salto/salto-4.png",
+                "gordito/quieto/extras/salto/salto-5.png",
+                "gordito/quieto/extras/salto/salto-6.png"
+              ],
+              "frameMs": [
+                176,
+                176,
+                240,
+                144,
+                192,
+                208
+              ],
+              "frameOffsetY": [
+                0,
+                8,
+                16,
+                8,
+                0,
+                0
+              ]
+            },
+            {
+              "id": "tararea",
+              "weight": 3,
+              "frames": [
+                "gordito/quieto/extras/tararea/tararea-1.png",
+                "gordito/quieto/extras/tararea/tararea-2.png",
+                "gordito/quieto/extras/tararea/tararea-3.png",
+                "gordito/quieto/extras/tararea/tararea-4.png",
+                "gordito/quieto/extras/tararea/tararea-5.png",
+                "gordito/quieto/extras/tararea/tararea-6.png",
+                "gordito/quieto/extras/tararea/tararea-7.png"
+              ],
+              "frameMs": [
+                192,
+                352,
+                320,
+                352,
+                320,
+                352,
+                224
+              ]
+            },
+            {
+              "id": "mariposa",
+              "weight": 1,
+              "frames": [
+                "gordito/quieto/extras/mariposa/mariposa-1.png",
+                "gordito/quieto/extras/mariposa/mariposa-2.png",
+                "gordito/quieto/extras/mariposa/mariposa-3.png",
+                "gordito/quieto/extras/mariposa/mariposa-4.png",
+                "gordito/quieto/extras/mariposa/mariposa-5.png",
+                "gordito/quieto/extras/mariposa/mariposa-6.png",
+                "gordito/quieto/extras/mariposa/mariposa-7.png",
+                "gordito/quieto/extras/mariposa/mariposa-8.png",
+                "gordito/quieto/extras/mariposa/mariposa-9.png",
+                "gordito/quieto/extras/mariposa/mariposa-10.png",
+                "gordito/quieto/extras/mariposa/mariposa-11.png",
+                "gordito/quieto/extras/mariposa/mariposa-12.png",
+                "gordito/quieto/extras/mariposa/mariposa-13.png",
+                "gordito/quieto/extras/mariposa/mariposa-14.png"
+              ],
+              "frameMs": [
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                208,
+                512,
+                192
+              ]
+            }
+          ]
+        }
+      },
+      "camina": {
+        "duration_ms": 1116,
+        "loop": true,
+        "when": "Al cambiar de pestaña y en las cargas.",
+        "frames": [
+          "gordito/camina/camina-1.png",
+          "gordito/camina/camina-2.png",
+          "gordito/camina/camina-3.png",
+          "gordito/camina/camina-4.png",
+          "gordito/camina/camina-5.png",
+          "gordito/camina/camina-6.png",
+          "gordito/camina/camina-7.png",
+          "gordito/camina/camina-8.png"
+        ],
+        "frameMs": [
+          120,
+          139,
+          160,
+          139,
+          120,
+          139,
+          160,
+          139
+        ]
+      },
+      "feliz": {
+        "duration_ms": 1920,
+        "loop": true,
+        "when": "2,6 s después de registrar algo; salta (normal) siguiendo frameOffsetY. Gordito no salta.",
+        "frames": [
+          "gordito/feliz/feliz-1.png",
+          "gordito/feliz/feliz-2.png",
+          "gordito/feliz/feliz-3.png",
+          "gordito/feliz/feliz-4.png",
+          "gordito/feliz/feliz-5.png",
+          "gordito/feliz/feliz-6.png"
+        ],
+        "frameMs": [
+          320,
+          240,
+          608,
+          272,
+          272,
+          208
+        ],
+        "frameOffsetY": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "enmeta": {
+        "duration_ms": 3168,
+        "loop": true,
+        "when": "Ya se cumplió la meta de hoy (reemplaza a «lleno»). Ojitos de perrito.",
+        "frames": [
+          "gordito/enmeta/enmeta-1.png",
+          "gordito/enmeta/enmeta-2.png",
+          "gordito/enmeta/enmeta-3.png",
+          "gordito/enmeta/enmeta-4.png",
+          "gordito/enmeta/enmeta-5.png",
+          "gordito/enmeta/enmeta-6.png",
+          "gordito/enmeta/enmeta-7.png",
+          "gordito/enmeta/enmeta-8.png",
+          "gordito/enmeta/enmeta-9.png",
+          "gordito/enmeta/enmeta-10.png",
+          "gordito/enmeta/enmeta-11.png",
+          "gordito/enmeta/enmeta-12.png"
+        ],
+        "frameMs": [
+          320,
+          144,
+          144,
+          480,
+          480,
+          320,
+          144,
+          144,
+          400,
+          112,
+          240,
+          240
+        ]
+      },
+      "saluda": {
+        "duration_ms": 1544,
+        "loop": true,
+        "when": "Al entrar y al despertarlo.",
+        "frames": [
+          "gordito/saluda/saluda-1.png",
+          "gordito/saluda/saluda-2.png",
+          "gordito/saluda/saluda-3.png",
+          "gordito/saluda/saluda-4.png",
+          "gordito/saluda/saluda-5.png",
+          "gordito/saluda/saluda-6.png",
+          "gordito/saluda/saluda-7.png",
+          "gordito/saluda/saluda-8.png",
+          "gordito/saluda/saluda-9.png",
+          "gordito/saluda/saluda-10.png",
+          "gordito/saluda/saluda-11.png",
+          "gordito/saluda/saluda-12.png"
+        ],
+        "frameMs": [
+          200,
+          106,
+          106,
+          200,
+          106,
+          106,
+          96,
+          106,
+          106,
+          200,
+          106,
+          106
+        ]
+      },
+      "escucha": {
+        "duration_ms": 1722,
+        "loop": true,
+        "when": "Mientras se graba una nota de voz.",
+        "frames": [
+          "gordito/escucha/escucha-1.png",
+          "gordito/escucha/escucha-2.png",
+          "gordito/escucha/escucha-3.png",
+          "gordito/escucha/escucha-4.png",
+          "gordito/escucha/escucha-5.png",
+          "gordito/escucha/escucha-6.png",
+          "gordito/escucha/escucha-7.png",
+          "gordito/escucha/escucha-8.png",
+          "gordito/escucha/escucha-9.png",
+          "gordito/escucha/escucha-10.png",
+          "gordito/escucha/escucha-11.png",
+          "gordito/escucha/escucha-12.png",
+          "gordito/escucha/escucha-13.png",
+          "gordito/escucha/escucha-14.png",
+          "gordito/escucha/escucha-15.png",
+          "gordito/escucha/escucha-16.png"
+        ],
+        "frameMs": [
+          166,
+          77,
+          77,
+          77,
+          77,
+          77,
+          77,
+          142,
+          131,
+          131,
+          131,
+          71,
+          131,
+          119,
+          119,
+          119
+        ],
+        "frameSize": [
+          400,
+          320
+        ],
+        "offsetX": 104
+      },
+      "escanea": {
+        "duration_ms": 2528,
+        "loop": true,
+        "when": "Mientras se lee una etiqueta.",
+        "frames": [
+          "gordito/escanea/escanea-1.png",
+          "gordito/escanea/escanea-2.png",
+          "gordito/escanea/escanea-3.png",
+          "gordito/escanea/escanea-4.png",
+          "gordito/escanea/escanea-5.png",
+          "gordito/escanea/escanea-6.png",
+          "gordito/escanea/escanea-7.png",
+          "gordito/escanea/escanea-8.png"
+        ],
+        "frameMs": [
+          832,
+          176,
+          128,
+          128,
+          832,
+          176,
+          128,
+          128
+        ]
+      },
+      "piensa": {
+        "duration_ms": 3696,
+        "loop": true,
+        "when": "Mientras la IA responde o transcribe. Globo de texto con puntos suspensivos.",
+        "frames": [
+          "gordito/piensa/piensa-1.png",
+          "gordito/piensa/piensa-2.png",
+          "gordito/piensa/piensa-3.png",
+          "gordito/piensa/piensa-4.png",
+          "gordito/piensa/piensa-5.png",
+          "gordito/piensa/piensa-6.png",
+          "gordito/piensa/piensa-7.png",
+          "gordito/piensa/piensa-8.png",
+          "gordito/piensa/piensa-9.png",
+          "gordito/piensa/piensa-10.png",
+          "gordito/piensa/piensa-11.png",
+          "gordito/piensa/piensa-12.png"
+        ],
+        "frameMs": [
+          176,
+          144,
+          352,
+          384,
+          176,
+          384,
+          176,
+          384,
+          672,
+          112,
+          416,
+          320
+        ],
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true
+      },
+      "duerme": {
+        "duration_ms": 4736,
+        "loop": true,
+        "when": "De noche o tras un rato sin usar la app.",
+        "frames": [
+          "gordito/duerme/duerme-1.png",
+          "gordito/duerme/duerme-2.png",
+          "gordito/duerme/duerme-3.png",
+          "gordito/duerme/duerme-4.png",
+          "gordito/duerme/duerme-5.png",
+          "gordito/duerme/duerme-6.png",
+          "gordito/duerme/duerme-7.png",
+          "gordito/duerme/duerme-8.png"
+        ],
+        "frameMs": [
+          896,
+          288,
+          896,
+          288,
+          896,
+          288,
+          896,
+          288
+        ]
+      },
+      "preocupa": {
+        "duration_ms": 5440,
+        "loop": true,
+        "when": "Sin conexión o si algo falla.",
+        "frames": [
+          "gordito/preocupa/preocupa-1.png",
+          "gordito/preocupa/preocupa-2.png",
+          "gordito/preocupa/preocupa-3.png",
+          "gordito/preocupa/preocupa-4.png",
+          "gordito/preocupa/preocupa-5.png",
+          "gordito/preocupa/preocupa-6.png",
+          "gordito/preocupa/preocupa-7.png",
+          "gordito/preocupa/preocupa-8.png",
+          "gordito/preocupa/preocupa-9.png",
+          "gordito/preocupa/preocupa-10.png",
+          "gordito/preocupa/preocupa-11.png",
+          "gordito/preocupa/preocupa-12.png",
+          "gordito/preocupa/preocupa-13.png",
+          "gordito/preocupa/preocupa-14.png",
+          "gordito/preocupa/preocupa-15.png",
+          "gordito/preocupa/preocupa-16.png",
+          "gordito/preocupa/preocupa-17.png",
+          "gordito/preocupa/preocupa-18.png",
+          "gordito/preocupa/preocupa-19.png",
+          "gordito/preocupa/preocupa-20.png",
+          "gordito/preocupa/preocupa-21.png",
+          "gordito/preocupa/preocupa-22.png",
+          "gordito/preocupa/preocupa-23.png",
+          "gordito/preocupa/preocupa-24.png"
+        ],
+        "frameMs": [
+          272,
+          144,
+          144,
+          144,
+          352,
+          448,
+          320,
+          224,
+          176,
+          112,
+          112,
+          112,
+          272,
+          448,
+          352,
+          240,
+          272,
+          176,
+          176,
+          176,
+          208,
+          176,
+          176,
+          208
+        ]
+      }
+    },
+    "scenes": {
+      "comer": {
+        "duration_ms": 4672,
+        "loop": false,
+        "when": "Al registrar una comida (meta sin cumplir), antes de la celebración. Una sola vez. Gordito: pizza.",
+        "frames": [
+          "gordito/comer/comer-1.png",
+          "gordito/comer/comer-2.png",
+          "gordito/comer/comer-3.png",
+          "gordito/comer/comer-4.png",
+          "gordito/comer/comer-5.png",
+          "gordito/comer/comer-6.png",
+          "gordito/comer/comer-7.png",
+          "gordito/comer/comer-8.png",
+          "gordito/comer/comer-9.png",
+          "gordito/comer/comer-10.png",
+          "gordito/comer/comer-11.png",
+          "gordito/comer/comer-12.png",
+          "gordito/comer/comer-13.png",
+          "gordito/comer/comer-14.png",
+          "gordito/comer/comer-15.png",
+          "gordito/comer/comer-16.png",
+          "gordito/comer/comer-17.png",
+          "gordito/comer/comer-18.png",
+          "gordito/comer/comer-19.png",
+          "gordito/comer/comer-20.png"
+        ],
+        "frameMs": [
+          256,
+          144,
+          112,
+          112,
+          144,
+          176,
+          480,
+          176,
+          128,
+          128,
+          144,
+          240,
+          352,
+          176,
+          240,
+          240,
+          240,
+          240,
+          176,
+          768
+        ],
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true
+      },
+      "anota": {
+        "duration_ms": 3440,
+        "loop": false,
+        "when": "Al registrar una comida con la meta ya cumplida: sostiene la libreta (espiral arriba), le pone el sello, la voltea y la muestra. Una sola vez. Texto: «Anotado. Meta de hoy cumplida.» Sin celebración.",
+        "frames": [
+          "gordito/anota/anota-1.png",
+          "gordito/anota/anota-2.png",
+          "gordito/anota/anota-3.png",
+          "gordito/anota/anota-4.png",
+          "gordito/anota/anota-5.png",
+          "gordito/anota/anota-6.png",
+          "gordito/anota/anota-7.png",
+          "gordito/anota/anota-8.png",
+          "gordito/anota/anota-9.png",
+          "gordito/anota/anota-10.png"
+        ],
+        "frameMs": [
+          416,
+          208,
+          352,
+          352,
+          176,
+          240,
+          112,
+          208,
+          416,
+          960
+        ],
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true
+      },
+      "meta": {
+        "duration_ms": 2880,
+        "loop": true,
+        "when": "Celebración grande al quedar a 150 kcal o menos de la meta. Presentación una vez (3 cuadros) y luego ciclo (4 cuadros) mientras dura la celebración (5 s).",
+        "frames": [
+          "gordito/meta/meta-1.png",
+          "gordito/meta/meta-2.png",
+          "gordito/meta/meta-3.png",
+          "gordito/meta/meta-4.png",
+          "gordito/meta/meta-5.png",
+          "gordito/meta/meta-6.png",
+          "gordito/meta/meta-7.png",
+          "gordito/meta/meta-8.png"
+        ],
+        "frameMs": [
+          480,
+          224,
+          128,
+          416,
+          544,
+          272,
+          544,
+          272
+        ],
+        "frameSize": [
+          360,
+          320
+        ],
+        "anchorLeft": true,
+        "intro": 4,
+        "loopFrames": 4,
+        "introMs": 1248,
+        "loopMs": 1632
+      }
+    }
+  },
+  "priority": [
+    "duerme",
+    "feliz",
+    "escucha",
+    "escanea",
+    "piensa",
+    "preocupa",
+    "saluda",
+    "camina",
+    "enmeta",
+    "quieto"
+  ],
+  "gorditoRule": "Gordito si en los últimos 7 días terminados se pasó de la meta 5 o más veces Y ayer también se pasó. Pasarse = más de 10 % sobre la meta. Un día sin registros no cuenta ni como bueno ni como malo. Un día bueno lo devuelve a normal al día siguiente (con un saltito de feliz al volver).",
+  "changes": [
+    {
+      "id": "saluda-suave",
+      "date": "2026-12-26",
+      "what": "Saludo con las mismas 4 poses de la V1 más 2 cuadros intermedios entre cada pose (12 cuadros) y un parpadeo de un cuadro."
+    },
+    {
+      "id": "camina-suave",
+      "date": "2026-12-26",
+      "what": "Caminando con 8 cuadros (cuadros intermedios en piernas y brazos). Gordito: se bambolea y mueve los brazos con un balanceo más corto."
+    },
+    {
+      "id": "escucha-suave",
+      "date": "2026-12-26",
+      "what": "Escuchando con 16 cuadros: las ondas aparecen una a una y se sostienen, las notas suben de a un píxel y hay un parpadeo. Gordito a 1,9 s."
+    },
+    {
+      "id": "comer-suave",
+      "date": "2026-12-26",
+      "what": "Escena de comer con 19 cuadros: la manzana (pizza en gordito) sube y baja con intermedios, brilla, dos mordiscos y masticado."
+    },
+    {
+      "id": "enmeta-suave",
+      "date": "2026-12-26",
+      "what": "En la meta (y al asomarse sobre el campo) con 12 cuadros: inclina la cabeza en dos pasos, aprieta las manitos, respira y parpadea. Ojitos de perrito de la V1, quietos."
+    },
+    {
+      "id": "v2-tecnicas",
+      "date": "2026-12-26",
+      "what": "Todas las animaciones rehechas con técnicas de pixel art y duración por cuadro (frameMs). Reemplaza las versiones suaves anteriores de saluda, camina, escucha, comer y enmeta."
+    },
+    {
+      "id": "v2-gordito-tierno-quieto-vivo",
+      "date": "2026-12-27",
+      "what": "Gordito con la cara tierna del normal en todas las animaciones; sin retraso de cabeza (salvo el asentimiento de escucha); la gota de sudor solo en esfuerzo; quieto nuevo con parpadeo variable y 6 acciones al azar; nueva regla de gordito."
+    }
+  ]
+}

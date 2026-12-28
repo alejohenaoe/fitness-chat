@@ -1,4 +1,7 @@
-import { capiBubble, capiMood, daysOverGoal, isAsleep, isMetaToday, GORDITO_DAYS, type BubbleContext, type CapiInputs } from '../src/utils/capiMood';
+import {
+  CAPI_IDLE_PACE, capiBubble, capiMood, idlePool, isAsleep, isGordito, isMetaToday, isOverDay, yawnAfterMs,
+  type BubbleContext, type CapiInputs,
+} from '../src/utils/capiMood';
 import type { DayHistory } from '../src/types';
 
 const idle: CapiInputs = {
@@ -11,7 +14,7 @@ const idle: CapiInputs = {
   greeting: false,
   walking: false,
   asleep: false,
-  daysOver: 0,
+  gordito: false,
   metaToday: false,
 };
 const mood = (over: Partial<CapiInputs>) => capiMood({ ...idle, ...over });
@@ -63,15 +66,15 @@ describe('capiMood: prioridad (D1)', () => {
 });
 
 describe('capiMood: gordito es el cuerpo, no un estado', () => {
-  it(`con ${GORDITO_DAYS} días pasado, la misma acción en gordito`, () => {
-    expect(mood({ daysOver: GORDITO_DAYS })).toEqual({ state: 'quieto', gordo: true });
-    expect(mood({ daysOver: GORDITO_DAYS, recording: true })).toEqual({ state: 'escucha', gordo: true });
-    expect(mood({ daysOver: 5, metaToday: true })).toEqual({ state: 'enmeta', gordo: true });
-    expect(mood({ daysOver: 4, happy: true })).toEqual({ state: 'feliz', gordo: true });
+  it('gordito hace la misma acción con el cuerpo gordo', () => {
+    expect(mood({ gordito: true })).toEqual({ state: 'quieto', gordo: true });
+    expect(mood({ gordito: true, recording: true })).toEqual({ state: 'escucha', gordo: true });
+    expect(mood({ gordito: true, metaToday: true })).toEqual({ state: 'enmeta', gordo: true });
+    expect(mood({ gordito: true, happy: true })).toEqual({ state: 'feliz', gordo: true });
   });
 
-  it('con menos días, cuerpo normal', () => {
-    expect(mood({ daysOver: GORDITO_DAYS - 1 }).gordo).toBe(false);
+  it('si no, cuerpo normal', () => {
+    expect(mood({}).gordo).toBe(false);
   });
 });
 
@@ -98,26 +101,85 @@ describe('isAsleep (D4)', () => {
   });
 });
 
-describe('daysOverGoal (D3)', () => {
-  const day = (net: number, meals = 3, target = 2000): DayHistory => ({
-    date: '', calories_consumed: net, calories_burned: 0, net_calories: net, calorie_target: target,
-    progress_pct: 0, protein_g: 0, carbs_g: 0, fat_g: 0, meals_count: meals, exercises_count: 0,
+describe('ritmo de quieto al azar (2026-12-28)', () => {
+  const at = (h: number) => new Date(2026, 11, 28, h, 0, 0);
+
+  it('bosteza 30 s antes de dormirse de día, y a la mitad de noche', () => {
+    expect(yawnAfterMs(at(15))).toBe(150_000);
+    expect(yawnAfterMs(at(23))).toBe(15_000);
   });
 
-  it('cuenta hacia atrás desde ayer y no cuenta hoy', () => {
-    // ... anteayer, ayer, hoy
-    expect(daysOverGoal([day(2500), day(2400), day(2600), day(9999)])).toBe(3);
-    expect(daysOverGoal([day(1800), day(2400), day(2600), day(100)])).toBe(2);
+  it('el bostezo no sale al azar y cada acción lleva su peso nuevo', () => {
+    const extras = ['estira', 'bostezo', 'banda', 'salto', 'tararea', 'mariposa'].map((id) => ({ id, weight: 9 }));
+    const pool = idlePool(extras);
+    expect(pool.map((e) => e.id)).toEqual(['estira', 'banda', 'salto', 'tararea', 'mariposa']);
+    expect(pool.map((e) => e.weight)).toEqual([3, 3, 2, 3, 1]);
+    expect(extras[0].weight).toBe(9);
   });
 
-  it('un día dentro de la meta o sin comidas corta la cuenta', () => {
-    expect(daysOverGoal([day(2500), day(2000), day(2600), day(0)])).toBe(1);
-    expect(daysOverGoal([day(2500), day(0, 0), day(2600), day(0)])).toBe(1);
+  it('en 3 min sin tocar salen unas 3 acciones antes del bostezo', () => {
+    const mid = ([a, b]: readonly [number, number]) => (a + b) / 2;
+    const stopAt = yawnAfterMs(at(15)) - CAPI_IDLE_PACE.quietBeforeYawnMs;
+    let t = mid(CAPI_IDLE_PACE.firstExtraMs);
+    let n = 0;
+    while (t < stopAt) {
+      n++;
+      t += mid(CAPI_IDLE_PACE.extraEveryMs);
+    }
+    expect(n).toBe(3);
+  });
+});
+
+describe('isGordito (regla de la V2b)', () => {
+  /** Un día con lo comido y lo quemado; meta 2.000 kcal. */
+  const day = (eaten: number, meals = 3, burned = 0, target = 2000): DayHistory => ({
+    date: '', calories_consumed: eaten, calories_burned: burned, net_calories: eaten - burned, calorie_target: target,
+    progress_pct: 0, protein_g: 0, carbs_g: 0, fat_g: 0, meals_count: meals, exercises_count: burned ? 1 : 0,
+  });
+  const over = day(2500);
+  const good = day(1900);
+  const empty = day(0, 0);
+  const today = day(0);
+
+  it('pasarse es comer más de un 10 % sobre la meta', () => {
+    expect(isOverDay(day(2200))).toBe(false); // justo el 10 %
+    expect(isOverDay(day(2201))).toBe(true);
   });
 
-  it('con solo el día de hoy, cero', () => {
-    expect(daysOverGoal([day(3000)])).toBe(0);
-    expect(daysOverGoal([])).toBe(0);
+  it('cuenta solo lo comido: el ejercicio no lo descuenta', () => {
+    expect(isOverDay(day(2500, 3, 800))).toBe(true);
+  });
+
+  it('5 de los últimos 7 días pasados y ayer también: gordito', () => {
+    expect(isGordito([good, good, over, over, over, over, over, today])).toBe(true);
+    expect(isGordito([over, good, over, good, over, over, over, today])).toBe(true);
+  });
+
+  it('con 4 de 7, no', () => {
+    expect(isGordito([good, good, good, over, over, over, over, today])).toBe(false);
+  });
+
+  it('si ayer fue un día bueno, vuelve a normal aunque lleve 5 o más', () => {
+    expect(isGordito([over, over, over, over, over, over, good, today])).toBe(false);
+  });
+
+  it('no cuenta hoy', () => {
+    expect(isGordito([good, good, good, over, over, over, over, over])).toBe(false);
+  });
+
+  it('solo mira los últimos 7 días terminados', () => {
+    expect(isGordito([over, over, good, good, good, over, over, over, over, today])).toBe(false);
+  });
+
+  it('un día sin registros no cuenta: ayer es el último día con comidas', () => {
+    expect(isGordito([over, over, over, over, over, empty, empty, today])).toBe(true);
+    expect(isGordito([over, over, over, good, over, empty, good, today])).toBe(false);
+  });
+
+  it('sin días con registros, normal', () => {
+    expect(isGordito([empty, empty, empty, today])).toBe(false);
+    expect(isGordito([today])).toBe(false);
+    expect(isGordito([])).toBe(false);
   });
 });
 

@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useSegments } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { TabBar } from '../../src/components/TabBar';
-import { CapiBubble, useSyncDaysOver } from '../../src/components/capi/CapiCompanion';
+import { CapiBubble, useSyncGordito } from '../../src/components/capi/CapiCompanion';
 import { CapiLeadAndCelebration } from '../../src/components/capi/CapiMoments';
 import { useCapi } from '../../src/stores/useCapi';
 import { useAppStore } from '../../src/stores/useAppStore';
@@ -20,8 +20,8 @@ export default function TabsLayout() {
     useCapi.getState().play('saluda');
   }, [userId]);
 
-  // Gordito (D3): días pasados de la meta, para la barra, los momentos y Capi grande.
-  useSyncDaysOver(userId != null);
+  // Gordito (regla de la V2b): para la barra, los momentos y Capi grande.
+  useSyncGordito(userId != null);
 
   // Preferencias de Capi guardadas en el teléfono (el aviso sobre el campo de escritura).
   useEffect(() => {

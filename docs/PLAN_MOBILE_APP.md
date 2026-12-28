@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0 a 8 y C completadas** (Fase 8 cerrada el 2026-12-26, sin el paso opcional 8.7; Capi el 2026-12-21). Siguiente: Fase 9 (publicación)
+> Status: **Fases 0 a 8 y C completadas** (Fase 8 cerrada el 2026-12-26, sin el paso opcional 8.7; Capi el 2026-12-21; Capi V2 bloqueada el 2026-12-28, falta su PR). Siguiente: cerrar la Fase E (revisión final pendiente) y la Fase L (límite de intentos; la Fase D quedó lista el 2026-12-28); luego la Fase 9 (publicación)
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -153,7 +153,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 
 *Goal: Capi, the pixel-art capybara designed in the mockups, lives in the real app and reacts to what the user does.*
 
-> **Spec: `docs/capi.md`.** Assets in `mobile/assets/capi/`: `v1/` (Capi V1, locked 2026-12-21), `runner/`, `runner-gordito/` and `brand/` (icon and splash).
+> **Spec: `docs/capi.md`.** Assets in `mobile/assets/capi/`: `v2/` (Capi V2, locked 2026-12-28), `v1/manifest.json` (still read for the runner, peek, bubbles and priority), `runner/`, `runner-gordito/` and `brand/` (icon and splash).
 > **Analysis: `docs/phaseC-capi-analysis.md`** (approved 2026-12-18, all recommendations): findings, files in scope, risks and the decisions to approve.
 
 - **Analysis:** go through `mobile/` (the chat screen, the totals and goal logic, the voice and scan flows, the offline handling) and decide how to animate the frames, where each state's data comes from, and what the backend is missing (for example "several days over the goal" or streaks).
@@ -164,8 +164,41 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
   4. C.4 "Capi está pensando…", the sign-in screen (waving) and the loading screens.
   5. C.5 The icon (option A) and the splash screen (option 1) in `app.json`, with the animated screen after loading. Checked on Android with an EAS preview APK; the iPhone check waits for Phase 9.
   6. V1 (2026-12-21) Migration to Capi V1: "en la meta" replaces "lleno", wide scenes (eating, noting it down, the trophy in two parts), the nudge above the text field with its switch in Perfil, and cleanup of the old assets (analysis section 15).
+  7. V2 (2026-12-28) Migration to Capi V2 (plan in `docs/capi-v2-plan.md`): per-frame timing, the V2b art (a livelier quieto with random blinks and actions, a softer gordito), the new gordito rule (5 of the last 7 days over by more than 10 %, food eaten only), no blank flash when changing animations, and cleanup of the V1 frames. Checked on the phone.
 - It does not change the API. If streaks or "days over" need the backend, that becomes its own small step with contract tests.
 - It can go before or after Phase 8; it must be done before Phase 9 because the icon and splash ship with the release.
+
+## Phase E: No emojis (added 2026-12-26)
+
+*Goal: the app shows no emojis, because they give away that it was built with AI. What the AI writes is the most visible part: today the prompts ask for them.*
+
+> **Analysis: `docs/phaseE-emojis-analysis.md`** (approved 2026-12-26; old replies stay as they are). Findings, scope, risks and the decisions to approve.
+
+- **Analysis:** the register and ask prompts ask for 1–2 emojis; 98 of 283 AI replies have one (24 % since Phase 8). Server texts and both apps have none (only ✓ ✕ ↑ as text icons, out of scope).
+- **Steps, each with its own gate:** prompt rule, and a server safety net that strips emojis and records a warning in the admin. Old replies stay as they are (decided 2026-12-26).
+- **Verification:** a real check with the 3 models before deploying, then a few days of watching new replies in the admin.
+- Backend only: no API change, no migration, no new app build.
+
+## Phase D: Django 5.2 LTS (added 2026-12-27)
+
+*Goal: the server runs a Django version that still gets security fixes. Django 5.1 got its last release (5.1.15) on 2025-12-02, and we run 5.1.4. Django 5.2 is LTS, with fixes until April 2028.*
+
+> **Plan: `docs/django-5.2-plan.md`** (in review). Dependency table, steps, risks.
+
+- **Scope:** Django 5.1.4 → 5.2.20 and only the dependencies that need it (DRF 3.16.1, simplejwt 5.5.1, cors-headers 4.9.0, whitenoise 6.12.0, django-extensions 4.1 or removed). groq, Pillow and the rest stay.
+- **Steps, each with its own gate:** D.1 detailed analysis (release notes, new migrations from Django or simplejwt), D.2 upgrade locally (tests, deprecation warnings as errors), D.3 real check on local Postgres (register, login, chat, scan, admin), D.4 deploy and check from the phone.
+- No data change: rolling back means republishing the previous Vercel deployment. Backend only.
+
+## Phase L: Login attempt limit (added 2026-12-27)
+
+*Goal: nobody can guess passwords or create accounts in a row (new accounts would get around the daily AI caps).*
+
+> **Plan: `docs/login-throttle-plan.md`** (decisions approved 2026-12-27: own table, not django-axes).
+
+- **Decisions:** 5 failed logins per email in 15 minutes, 20 per IP; 429 with "Demasiados intentos. Espera 15 minutos e intenta de nuevo."; same limit on the Django admin; at most 5 new accounts per IP per day; attempts older than a day are deleted.
+- **Steps, each with its own gate:** L.1 table and client IP (first check in production which IP the server sees from the app and from the web, since the web reaches the API through a Vercel rewrite), L.2 login, L.3 admin, L.4 registration, L.5 migration, deploy and real check.
+- **Separate, later:** an 8-character password minimum on the server and in the mobile app (today 6), with the next APK.
+- Goes after Phase D, so its migration is created on Django 5.2.
 
 ## Phase 9: Release
 
@@ -184,7 +217,7 @@ Each phase opens with an **analysis gate** and closes with a **verification gate
 ## Order
 
 ```
-0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → C → 9
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → C → E → D → L → 9
              └──────── 8 (in parallel, any time after 2)
 ```
 
@@ -204,6 +237,10 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | 7. Polish and QA | ✅ 2026-12-14 | ✅ 2026-12-15 | ✅ 2026-12-15 | #25 (apariencia), #26 (estados), #27 (nativo y QA) |
 | 8. AI upgrade | ✅ 2026-12-17 (plan en `docs/phase8-ai-plan.md`) | ✅ 2026-12-26 (8.1–8.6; 8.7 no se hizo) | ✅ 2026-12-26 (cada paso con prueba real o en producción) | #29 (8.1–8.4), #31 (8.4b), #33 (8.5), #34 (8.6) |
 | C. Capi (mascot) | ✅ 2026-12-18 (`docs/phaseC-capi-analysis.md`) | ✅ 2026-12-21 | ✅ 2026-12-21 (Expo Go en iPhone y Android; APK en Android; ícono y pantalla de inicio en iPhone, en la Fase 9) | #30 |
+| C. Capi V2 | ✅ 2026-12-26 (`docs/capi-v2-plan.md`) | ✅ 2026-12-28 | ✅ 2026-12-28 (en el teléfono) | (falta el PR) |
+| E. No emojis | ✅ 2026-12-26 (`docs/phaseE-emojis-analysis.md`) | ☐ | ☐ | |
+| D. Django 5.2 LTS | ✅ 2026-12-28 (`docs/django-5.2-plan.md`) | ✅ 2026-12-28 | ✅ 2026-12-28 (pruebas, Postgres local y producción desde el celular) | #41 |
+| L. Login attempt limit | ✅ 2026-12-27 (decisiones; plan por pasos en `docs/login-throttle-plan.md`) | ☐ | ☐ | |
 | 9. Release | ☐ | ☐ | ☐ | |
 
 > Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.

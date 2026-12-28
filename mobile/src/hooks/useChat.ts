@@ -4,10 +4,9 @@ import api from '../services/api';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { showToast } from '../stores/useToast';
-import { selectGordo, selectMetaShownToday, useCapi } from '../stores/useCapi';
+import { leadMsFor, selectGordo, selectMetaShownToday, useCapi } from '../stores/useCapi';
 import { celebrationFor } from '../utils/capiCelebration';
 import { targetsOf } from '../utils/targets';
-import { CAPI_RUNNER } from '../components/capi/frames';
 
 export interface ScanPhoto {
   uri: string;
@@ -58,7 +57,7 @@ export const useChat = () => {
         hadRowsToday,
         metaShownToday: selectMetaShownToday(capi),
       });
-      capi.celebrate(plan, CAPI_RUNNER[selectGordo(capi) ? 'gordo' : 'normal'].crossMs);
+      capi.celebrate(plan, leadMsFor(selectGordo(capi)));
     }
     // La IA falló o llegó al límite de Groq: el servidor responde, pero marca el mensaje.
     if (data.assistant_message?.extracted_data?.ai_error) useCapi.getState().reportError();

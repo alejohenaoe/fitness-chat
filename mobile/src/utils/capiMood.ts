@@ -17,14 +17,17 @@ export interface CapiInputs {
   greeting: boolean;
   walking: boolean;
   asleep: boolean;
-  /** Días seguidos pasado de la meta, contando desde ayer. */
-  daysOver: number;
+  /** Capi va gordito (regla de la V2b: ver `isGordito`). */
+  gordito: boolean;
   /** Hoy ya se cumplió la meta: quedan META_WINDOW kcal o menos, incluido pasarse (V1-3), y hay registros. */
   metaToday: boolean;
 }
 
-/** D3: con 3 días seguidos pasado de la meta, Capi está gordito. */
-export const GORDITO_DAYS = 3;
+/**
+ * Regla de gordito (manifest V2b, 2026-12-27): de los últimos 7 días terminados, se pasó en 5 o más y el
+ * último día con registros también. Pasarse = comer más de un 10 % sobre la meta.
+ */
+export const GORDITO_RULE = { windowDays: 7, minOver: 5, margin: 0.1 } as const;
 
 export interface CapiMood {
   state: CapiState;
@@ -49,7 +52,7 @@ export function capiMood(i: CapiInputs): CapiMood {
     enmeta: i.metaToday,
     quieto: true,
   };
-  return { state: CAPI_PRIORITY.find((s) => on[s]) ?? 'quieto', gordo: i.daysOver >= GORDITO_DAYS };
+  return { state: CAPI_PRIORITY.find((s) => on[s]) ?? 'quieto', gordo: i.gordito };
 }
 
 /** V1-3: la meta de hoy está cumplida si quedan META_WINDOW kcal o menos (pasarse también cuenta). */
@@ -60,27 +63,66 @@ export function isMetaToday(remaining: number): boolean {
 const AWAKE_MS = 3 * 60_000;
 const AWAKE_AT_NIGHT_MS = 30_000;
 
-/** D4: 3 min sin tocar la pantalla, o de 22:00 a 6:00 tras 30 s sin tocar. */
-export function isAsleep(now: Date, lastTouch: number): boolean {
-  const idle = now.getTime() - lastTouch;
+/** D4: cuánto sin tocar la pantalla hasta dormirse: 3 min, o 30 s de 22:00 a 6:00. */
+export function sleepAfterMs(now: Date): number {
   const h = now.getHours();
-  const night = h >= 22 || h < 6;
-  return idle >= (night ? AWAKE_AT_NIGHT_MS : AWAKE_MS);
+  return h >= 22 || h < 6 ? AWAKE_AT_NIGHT_MS : AWAKE_MS;
+}
+
+export function isAsleep(now: Date, lastTouch: number): boolean {
+  return now.getTime() - lastTouch >= sleepAfterMs(now);
 }
 
 /**
- * D3: días seguidos pasado de la meta, contando hacia atrás desde ayer. `days` es la respuesta de
- * `/dashboard/history/`, en orden y terminando en hoy (el servidor usa el día del usuario), así que
- * el último se salta. Un día sin comidas registradas corta la cuenta.
+ * Ritmo de quieto al azar (decidido el 2026-12-28): más espaciado que lo que trae el arte (parpadeo
+ * cada 3–6 s y una acción cada 8–15 s se sentía demasiado). En 3 min sin tocar salen unas 3 acciones,
+ * después el bostezo y se duerme. Cada toque de la pantalla vuelve a empezar la cuenta de las acciones.
  */
-export function daysOverGoal(days: DayHistory[]): number {
-  let n = 0;
-  for (let i = days.length - 2; i >= 0; i--) {
-    const d = days[i];
-    if (d.meals_count === 0 || d.net_calories <= d.calorie_target) break;
-    n++;
-  }
-  return n;
+export const CAPI_IDLE_PACE = {
+  blinkEveryMs: [4000, 8000],
+  /** La primera acción, contada desde que entra a quieto o desde el último toque. */
+  firstExtraMs: [20_000, 30_000],
+  /** Las siguientes, contadas desde que empezó la anterior. */
+  extraEveryMs: [35_000, 60_000],
+  /** Peso de cada acción al azar; la que no está aquí no sale al azar. */
+  weights: { estira: 3, tararea: 3, banda: 3, salto: 2, mariposa: 1 } as Readonly<Record<string, number>>,
+  /** El bostezo no va al azar: avisa que se va a dormir. */
+  yawnId: 'bostezo',
+  yawnBeforeSleepMs: 30_000,
+  /** Sin acciones si falta menos que esto para el bostezo (ni después de él). */
+  quietBeforeYawnMs: 10_000,
+} as const;
+
+/** A los cuántos ms sin tocar bosteza: 30 s antes de dormirse, o a la mitad si se duerme antes de 1 min (de noche). */
+export function yawnAfterMs(now: Date): number {
+  const sleep = sleepAfterMs(now);
+  return Math.max(sleep - CAPI_IDLE_PACE.yawnBeforeSleepMs, sleep / 2);
+}
+
+/** Las acciones que salen al azar, con el peso de CAPI_IDLE_PACE. */
+export function idlePool<T extends { id: string; weight: number }>(extras: readonly T[]): T[] {
+  return extras
+    .filter((e) => (CAPI_IDLE_PACE.weights[e.id] ?? 0) > 0)
+    .map((e) => ({ ...e, weight: CAPI_IDLE_PACE.weights[e.id] }));
+}
+
+/**
+ * Un día cuenta como pasado si lo comido supera la meta en más del 10 %. Solo lo comido, no lo neto
+ * (decidido el 2026-12-27): la meta ya incluye la actividad del perfil y las calorías del ejercicio son
+ * la estimación menos precisa. El margen es el error de la fórmula de la meta (Mifflin-St Jeor, ±10 %).
+ */
+export const isOverDay = (d: DayHistory) => d.calories_consumed > d.calorie_target * (1 + GORDITO_RULE.margin);
+
+/**
+ * ¿Capi va gordito? `days` es la respuesta de `/dashboard/history/`, en orden y terminando en hoy (el
+ * servidor usa el día del usuario), así que el último se salta: cuentan los 7 días terminados antes.
+ * Un día sin comidas registradas no cuenta ni como bueno ni como malo, así que «ayer» es el último día
+ * con comidas. Un día bueno lo devuelve a normal al día siguiente.
+ */
+export function isGordito(days: DayHistory[]): boolean {
+  const logged = days.slice(0, -1).slice(-GORDITO_RULE.windowDays).filter((d) => d.meals_count > 0);
+  const last = logged[logged.length - 1];
+  return !!last && isOverDay(last) && logged.filter(isOverDay).length >= GORDITO_RULE.minOver;
 }
 
 export interface BubbleContext {
