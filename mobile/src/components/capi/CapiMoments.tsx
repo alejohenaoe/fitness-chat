@@ -32,6 +32,9 @@ const FLY_MS = 950;
 
 // ── Comer y correr ─────────────────────────────────────────────────────────
 
+/** La escena terminó: sigue la celebración (useCapi.finishLead). */
+const finishLead = () => useCapi.getState().finishLead();
+
 function Eating({ gordo }: { gordo: boolean }) {
   const { height } = useWindowDimensions();
   return (
@@ -41,15 +44,15 @@ function Eating({ gordo }: { gordo: boolean }) {
       accessibilityLabel={gordo ? 'Capi está comiendo pizza: comida registrada' : 'Capi está comiendo: comida registrada'}
       style={{ position: 'absolute', left: 0, right: 0, top: Math.round(height * LEAD_TOP), alignItems: 'center' }}
     >
-      {/* V1: saca la manzana, la presume, la muerde y mastica, una sola vez (2,6 s). Gordito: pizza. */}
-      <CapiSceneView scene="comer" gordo={gordo} width={EAT_W} />
+      {/* Saca la manzana, la presume, la muerde y mastica, una sola vez (V2: 2,9 s; gordito 4,7 s, con pizza). */}
+      <CapiSceneView scene="comer" gordo={gordo} width={EAT_W} onDone={finishLead} />
     </Animated.View>
   );
 }
 
 /**
- * Comida con la meta ya cumplida (V1): Capi sostiene la libreta, le pone el sello y la voltea para
- * mostrar el chulito (2,4 s, una vez). Sin celebración: solo el texto debajo.
+ * Comida con la meta ya cumplida: Capi sostiene la libreta, le pone el sello y la voltea para
+ * mostrar el chulito (V2: 2,15 s; gordito 3,44 s; una vez). Sin celebración: solo el texto debajo.
  */
 function Noting({ gordo }: { gordo: boolean }) {
   const { height } = useWindowDimensions();
@@ -64,7 +67,7 @@ function Noting({ gordo }: { gordo: boolean }) {
       accessibilityLabel={`Capi lo anota en su libreta. ${NOTE_TEXT}`}
       style={{ position: 'absolute', left: 0, right: 0, top: Math.round(height * LEAD_TOP), alignItems: 'center', gap: 10 }}
     >
-      <CapiSceneView scene="anota" gordo={gordo} width={EAT_W} />
+      <CapiSceneView scene="anota" gordo={gordo} width={EAT_W} onDone={finishLead} />
       <View className="rounded-full" style={{ paddingHorizontal: 16, paddingVertical: 7, backgroundColor: colors.bg, borderColor: colors.border, borderWidth: 1 }}>
         <Text className="font-sans-semibold text-[14px]" style={{ color: colors.text }}>{NOTE_TEXT}</Text>
       </View>
@@ -226,13 +229,14 @@ function BigCelebration({ gordo }: { gordo: boolean }) {
 /** Comer, correr y la celebración grande. La pequeña la pinta <CapiPill /> en Hoy. */
 export function CapiLeadAndCelebration() {
   const lead = useCapi((s) => s.lead);
+  const leadKey = useCapi((s) => s.leadKey);
   const big = useCapi((s) => !!s.celebration?.big);
   const gordo = useCapi(selectGordo);
   return (
     <>
-      {lead === 'eat' && <Eating gordo={gordo} />}
-      {lead === 'note' && <Noting gordo={gordo} />}
-      {lead === 'run' && <Running gordo={gordo} />}
+      {lead === 'eat' && <Eating key={leadKey} gordo={gordo} />}
+      {lead === 'note' && <Noting key={leadKey} gordo={gordo} />}
+      {lead === 'run' && <Running key={leadKey} gordo={gordo} />}
       {big && <BigCelebration gordo={gordo} />}
     </>
   );

@@ -1,26 +1,31 @@
-// Genera src/components/capi/frames.ts y src/components/capi/pixels.ts desde assets/capi/v1/manifest.json
-// (Capi V1, bloqueada el 2026-12-21: no se edita, los cambios van a una V2).
+// Genera src/components/capi/frames.ts y src/components/capi/pixels.ts desde assets/capi/v2/manifest.json
+// (Capi V2, aprobada el 2026-12-26). Lo que la V2 no trae (corredor, asomo) sale de v1/manifest.json
+// (V1 bloqueada el 2026-12-21: no se edita).
 // Uso (desde mobile/): node scripts/capi-pixels.mjs
 //
 // - frames.ts: los require() de los PNG de cada estado (la barra) y de cada escena (comer, anotar, meta),
-//   para los dos cuerpos (normal y gordo), con su duración, ancho de cuadrícula y offsetX; y el corredor.
+//   para los dos cuerpos (normal y gordo), con la duración de cada cuadro (frameMs), ancho de cuadrícula,
+//   offsetX y, en feliz, cuánto sube en cada cuadro (offsetY); el corredor; y lo que quieto hace al azar
+//   (CAPI_IDLE: parpadeos sueltos o dobles y acciones cortas, con su peso y cada cuánto salen).
 //   Metro necesita cada require() escrito tal cual.
 // - pixels.ts: cada cuadro de frente como filas de letras (una por color, '.' = transparente) para
 //   dibujarlo en SVG cuando el PNG no llega al tamaño pedido (ver Capi.tsx).
 // Comprueba que cada PNG sea 8× exacto: cada píxel del dibujo debe ser un bloque de 8 × 8 de un color.
 //
-// Velocidad de gordito (decidido el 2026-12-19 y confirmado para la V1): el manifest dice «1,6 veces más
-// lento», pero en el teléfono se veía mal. Cada cuadro de gordito dura lo mismo que en el normal, también
-// en las escenas. Solo el corredor gordito (runnerGordito) y el salto de feliz gordito (Capi.tsx) van más lentos.
+// Tiempos: cada cuadro dura lo que diga `frameMs`; si una animación no lo trae, `duration_ms` se reparte
+// por igual. Gordito usa sus propios tiempos de la V2, más lentos (decidido el 2026-12-26; reemplaza la
+// regla de la V1 de «misma velocidad que el normal»).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { inflateSync } from 'node:zlib';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const DIR = 'assets/capi/v1/';
+const DIR = 'assets/capi/v2/';
+const V1_DIR = 'assets/capi/v1/';
 const manifest = JSON.parse(readFileSync(`${ROOT}${DIR}manifest.json`, 'utf8'));
+const v1 = JSON.parse(readFileSync(`${ROOT}${V1_DIR}manifest.json`, 'utf8'));
 /** Ruta desde mobile/ de un archivo del manifest («../runner/…» sale de v1/). */
-const pathOf = (rel) => posix.normalize(DIR + rel);
+const pathOf = (rel, dir = DIR) => posix.normalize(dir + rel);
 const [GW, GH] = manifest.pixelGrid;
 const S = manifest.scale;
 
@@ -114,13 +119,35 @@ function geometry(name, def) {
   return { gridW: width / S, offsetX: offset / S };
 }
 
-/** Los dos cuerpos deben tener los mismos nombres y el mismo número de cuadros. */
+/** Los dos cuerpos deben tener las mismas animaciones (el número de cuadros puede cambiar: feliz 7 y 6). */
 function sameKeys(kind, normal, gordo) {
   for (const k of Object.keys(gordo)) if (!normal[k]) errors.push(`gordito.${kind}.${k} no existe en ${kind}`);
-  for (const [k, def] of Object.entries(normal)) {
-    if (!gordo[k]) errors.push(`falta gordito.${kind}.${k}`);
-    else if (gordo[k].frames.length !== def.frames.length) errors.push(`${kind}.${k}: gordito tiene otro número de cuadros`);
+  for (const k of Object.keys(normal)) if (!gordo[k]) errors.push(`falta gordito.${kind}.${k}`);
+}
+
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+/** Duración de cada cuadro: `frameMs` si viene (y suma `duration_ms`); si no, `duration_ms` repartido. */
+function frameMsOf(name, def) {
+  const n = def.frames.length;
+  if (!def.frameMs) {
+    if (!(def.duration_ms > 0)) errors.push(`${name}: no trae frameMs ni duration_ms`);
+    return Array(n).fill(def.duration_ms / n);
   }
+  if (def.frameMs.length !== n) errors.push(`${name}: frameMs tiene ${def.frameMs.length} valores y hay ${n} cuadros`);
+  if (def.frameMs.some((ms) => !(ms > 0))) errors.push(`${name}: frameMs tiene valores que no son positivos`);
+  if (def.duration_ms != null && Math.abs(sum(def.frameMs) - def.duration_ms) > 1) {
+    errors.push(`${name}: frameMs suma ${sum(def.frameMs)} y duration_ms dice ${def.duration_ms}`);
+  }
+  return def.frameMs;
+}
+
+/** Cuánto sube en cada cuadro, en píxeles del dibujo (el manifest lo da en px a 8×). */
+function offsetYOf(name, def) {
+  if (!def.frameOffsetY) return null;
+  if (def.frameOffsetY.length !== def.frames.length) errors.push(`${name}: frameOffsetY no tiene un valor por cuadro`);
+  if (def.frameOffsetY.some((v) => v % S)) errors.push(`${name}: frameOffsetY no son múltiplos de ${S}`);
+  return def.frameOffsetY.map((v) => v / S);
 }
 sameKeys('states', manifest.states, manifest.gordito.states);
 sameKeys('scenes', manifest.scenes, manifest.gordito.scenes);
@@ -137,27 +164,78 @@ for (const [body, src] of [['normal', manifest], ['gordo', manifest.gordito]]) {
   for (const [state, def] of Object.entries(src.states)) {
     const { gridW, offsetX } = geometry(`${body}.${state}`, def);
     pixels.states[body][state] = def.frames.map((rel) => readFrame(rel, gridW));
-    // Gordito: la duración del normal (ver arriba).
-    anims.states[body][state] = { frames: def.frames, durationMs: manifest.states[state].duration_ms, gridW, offsetX };
+    // Cada cuerpo con sus propios tiempos (gordito más lento, ver arriba).
+    const frameMs = frameMsOf(`${body}.${state}`, def);
+    const offsetY = offsetYOf(`${body}.${state}`, def);
+    anims.states[body][state] = { frames: def.frames.map((f) => pathOf(f)), frameMs, durationMs: sum(frameMs), gridW, offsetX, offsetY };
     frameCount += def.frames.length;
   }
   pixels.scenes[body] = {};
   anims.scenes[body] = {};
   for (const [scene, def] of Object.entries(src.scenes)) {
     const { gridW, offsetX } = geometry(`${body}.${scene}`, def);
-    const base = manifest.scenes[scene];
+    const name = `${body}.${scene}`;
     pixels.scenes[body][scene] = def.frames.map((rel) => readFrame(rel, gridW));
-    // Con presentación (meta): primero los cuadros de `intro` una vez y luego `loopFrames` en ciclo.
-    const intro = def.intro?.length ?? 0;
-    if (intro && (def.intro.join() !== def.frames.slice(0, intro).join() || def.loopFrames.join() !== def.frames.slice(intro).join())) {
-      errors.push(`${body}.${scene}: intro + loopFrames no son los cuadros en orden`);
+    const frameMs = frameMsOf(name, def);
+    // Con presentación (meta): primero `intro` cuadros una vez y luego `loopFrames` en ciclo (en la V2 son
+    // números; introMs y loopMs deben ser la suma de sus frameMs).
+    const intro = def.intro ?? 0;
+    if (intro) {
+      if (!def.loop) errors.push(`${name}: trae intro pero no es en ciclo`);
+      if (def.loopFrames !== def.frames.length - intro) errors.push(`${name}: intro + loopFrames no dan ${def.frames.length} cuadros`);
+      const introMs = sum(frameMs.slice(0, intro));
+      if (def.introMs != null && Math.abs(def.introMs - introMs) > 1) errors.push(`${name}: introMs dice ${def.introMs} y sus frameMs suman ${introMs}`);
+      if (def.loopMs != null && Math.abs(def.loopMs - (sum(frameMs) - introMs)) > 1) errors.push(`${name}: loopMs no es la suma de sus frameMs`);
     }
     anims.scenes[body][scene] = {
-      frames: def.frames, durationMs: base.duration_ms, gridW, offsetX, loop: !!def.loop,
-      introCount: intro, introMs: intro ? base.introMs : 0, loopMs: intro ? base.loopMs : base.duration_ms,
+      frames: def.frames.map((f) => pathOf(f)), frameMs, durationMs: sum(frameMs), gridW, offsetX, offsetY: null,
+      loop: !!def.loop, introCount: intro,
     };
     frameCount += def.frames.length;
   }
+}
+
+// Quieto al azar (V2b, 2026-12-27): parpadeos cada 3–6 s (a veces doble) y acciones cortas cada 8–15 s,
+// elegidas por peso y sin repetir la anterior. Empiezan y terminan en el cuadro 1 de quieto.
+const pairOf = (name, v) => {
+  if (!Array.isArray(v) || v.length !== 2 || !(v[0] > 0) || !(v[1] >= v[0])) errors.push(`${name}: debe ser [mín, máx] en ms`);
+  return v;
+};
+function clipOf(name, def) {
+  const { gridW, offsetX } = geometry(name, def);
+  const frameMs = frameMsOf(name, def);
+  return { anim: { frames: def.frames.map((f) => pathOf(f)), frameMs, durationMs: sum(frameMs), gridW, offsetX, offsetY: offsetYOf(name, def) }, rows: def.frames.map((rel) => readFrame(rel, gridW)) };
+}
+const idle = {};
+pixels.idle = {};
+for (const [body, src] of [['normal', manifest], ['gordo', manifest.gordito]]) {
+  const q = src.states.quieto;
+  if (!q?.blinks || !q?.extras) { errors.push(`${body}.quieto: falta blinks o extras`); continue; }
+  const name = `${body}.quieto`;
+  const single = clipOf(`${name}.blinks.single`, q.blinks.single);
+  const double = clipOf(`${name}.blinks.double`, q.blinks.double);
+  if (!(q.blinks.doubleChance >= 0 && q.blinks.doubleChance <= 1)) errors.push(`${name}.blinks.doubleChance: debe ir de 0 a 1`);
+  const extras = q.extras.items.map((e) => {
+    if (!e.id || !(e.weight > 0)) errors.push(`${name}.extras: cada acción necesita id y weight positivo`);
+    return { id: e.id, weight: e.weight, ...clipOf(`${name}.extras.${e.id}`, e) };
+  });
+  const ids = extras.map((e) => e.id);
+  if (new Set(ids).size !== ids.length) errors.push(`${name}.extras: hay ids repetidos`);
+  idle[body] = {
+    blinkEveryMs: pairOf(`${name}.blinks.everyMs`, q.blinks.everyMs),
+    doubleChance: q.blinks.doubleChance,
+    blink: single.anim,
+    blinkDouble: double.anim,
+    extrasWaitMs: pairOf(`${name}.extras.waitMs`, q.extras.waitMs),
+    noRepeat: !!q.extras.noRepeat,
+    extras: extras.map((e) => ({ id: e.id, weight: e.weight, ...e.anim })),
+  };
+  pixels.idle[body] = { blink: single.rows, blinkDouble: double.rows, ...Object.fromEntries(extras.map((e) => [e.id, e.rows])) };
+  frameCount += q.blinks.single.frames.length + q.blinks.double.frames.length + extras.reduce((n, e) => n + e.anim.frames.length, 0);
+}
+if (idle.normal && idle.gordo) {
+  const a = idle.normal.extras.map((e) => e.id).join(), b = idle.gordo.extras.map((e) => e.id).join();
+  if (a !== b) errors.push(`quieto.extras: normal (${a}) y gordito (${b}) no traen las mismas acciones`);
 }
 
 if (errors.length) {
@@ -166,13 +244,14 @@ if (errors.length) {
 }
 
 // ── frames.ts ──────────────────────────────────────────────────────────────
-const req = (rel) => `require('../../../${pathOf(rel)}')`;
+/** `path`: ruta desde mobile/ (ya resuelta con pathOf). */
+const req = (path) => `require('../../../${path}')`;
+const list = (nums) => `[${nums.map((n) => +n.toFixed(3)).join(', ')}]`;
 const animTs = (a, indent) => {
   const i = ' '.repeat(indent);
-  const extra = 'loop' in a
-    ? `\n${i}  loop: ${a.loop},\n${i}  introCount: ${a.introCount},\n${i}  introMs: ${a.introMs},\n${i}  loopMs: ${a.loopMs},`
-    : '';
-  return `{\n${i}  frames: [\n${a.frames.map((f) => `${i}    ${req(f)},`).join('\n')}\n${i}  ],\n${i}  durationMs: ${a.durationMs},\n${i}  gridW: ${a.gridW},\n${i}  offsetX: ${a.offsetX},${extra}\n${i}}`;
+  const offsetY = a.offsetY ? `\n${i}  offsetY: ${list(a.offsetY)},` : '';
+  const extra = 'loop' in a ? `\n${i}  loop: ${a.loop},\n${i}  introCount: ${a.introCount},` : '';
+  return `{\n${i}  frames: [\n${a.frames.map((f) => `${i}    ${req(f)},`).join('\n')}\n${i}  ],\n${i}  frameMs: ${list(a.frameMs)},\n${i}  durationMs: ${+a.durationMs.toFixed(3)},\n${i}  gridW: ${a.gridW},\n${i}  offsetX: ${a.offsetX},${offsetY}${extra}\n${i}}`;
 };
 const bodiesTs = (byBody) => Object.entries(byBody)
   .map(([body, items]) => `  ${body}: {\n${Object.entries(items).map(([s, a]) => `    ${s}: ${animTs(a, 4)},`).join('\n')}\n  },`)
@@ -183,21 +262,22 @@ const pixelsOfTs = (byBody) => Object.entries(byBody)
 /** El corredor de perfil (hoja original, suavizada): cuadros, ciclo, cruce y rebote, por cuerpo. */
 function runnerOf(body, def, crossDefault) {
   if (!def) { errors.push(`falta el corredor de ${body}`); return null; }
-  const sizes = def.frames.map((rel) => { const { w, h } = decodePng(`${ROOT}${pathOf(rel)}`); return `${w}×${h}`; });
+  const frames = def.frames.map((rel) => pathOf(rel, V1_DIR));
+  const sizes = frames.map((path) => { const { w, h } = decodePng(`${ROOT}${path}`); return `${w}×${h}`; });
   if (new Set(sizes).size !== 1) errors.push(`corredor ${body}: los cuadros no miden lo mismo (${[...new Set(sizes)].join(', ')})`);
   const [w, h] = sizes[0].split('×').map(Number);
   // "bob": "Sube 4 px (en 268) cada medio ciclo" → 4 px de la hoja original.
   const bob = def.bob ? Number(/(\d+)\s*px/.exec(def.bob)?.[1]) : 0;
   if (Number.isNaN(bob)) errors.push(`corredor ${body}: no se entiende "bob": ${def.bob}`);
-  return { frames: def.frames, durationMs: def.duration_ms, crossMs: def.crossMs ?? crossDefault, bob, w, h };
+  return { frames, frameMs: frameMsOf(`corredor ${body}`, def), durationMs: def.duration_ms, crossMs: def.crossMs ?? crossDefault, bob, w, h };
 }
-// Los dos traen su crossMs (1,8 s y 2,9 s).
-const runners = { normal: runnerOf('normal', manifest.runner, 1800), gordo: runnerOf('gordo', manifest.runnerGordito, 2900) };
+// Del manifest de la V1 (la V2 no lo cambia). Los dos traen su crossMs (1,8 s y 2,9 s).
+const runners = { normal: runnerOf('normal', v1.runner, 1800), gordo: runnerOf('gordo', v1.runnerGordito, 2900) };
 if (errors.length) {
   console.error(`No se generó nada:\n- ${errors.join('\n- ')}`);
   process.exit(1);
 }
-const peek = manifest.peek;
+const peek = manifest.peek ?? v1.peek;
 if (!peek || !stateNames.includes(peek.state)) {
   console.error('No se generó nada:\n- falta peek o su estado no existe');
   process.exit(1);
@@ -206,13 +286,15 @@ const runnerTs = (r) => `{
     frames: [
 ${r.frames.map((f) => `      ${req(f)},`).join('\n')}
     ],
+    frameMs: ${list(r.frameMs)},
     durationMs: ${r.durationMs},
     crossMs: ${r.crossMs},
     bob: ${r.bob},
     w: ${r.w},
     h: ${r.h},
   }`;
-const framesTs = `// GENERADO por scripts/capi-pixels.mjs desde assets/capi/v1/manifest.json — no editar a mano.
+const framesTs = `// GENERADO por scripts/capi-pixels.mjs desde assets/capi/v2/manifest.json (y v1/ para el corredor y el
+// asomo) — no editar a mano.
 // Metro necesita cada require() escrito tal cual, por eso no se leen del manifest en tiempo de ejecución.
 import type { ImageSourcePropType } from 'react-native';
 
@@ -235,12 +317,16 @@ export type CapiBody = 'normal' | 'gordo';
 
 export interface CapiAnimation {
   frames: ImageSourcePropType[];
-  /** Duración de un ciclo completo; cada cuadro dura durationMs / frames.length. */
+  /** Cuánto dura cada cuadro en ms (uno por cuadro). */
+  frameMs: readonly number[];
+  /** Duración de un ciclo completo: la suma de frameMs. */
   durationMs: number;
   /** Ancho del cuadro en píxeles del dibujo (${GW}, o más si trae algo al lado, como las ondas). */
   gridW: number;
   /** Cuántos píxeles del dibujo se corre a la izquierda para que Capi quede en su caja. */
   offsetX: number;
+  /** Cuánto sube en cada cuadro, en píxeles del dibujo (feliz y el salto de quieto; sin esto, no se mueve). */
+  offsetY?: readonly number[];
 }
 
 export const CAPI_STATES: Record<CapiBody, Record<CapiState, CapiAnimation>> = {
@@ -250,10 +336,8 @@ ${bodiesTs(anims.states)}
 export interface CapiSceneAnimation extends CapiAnimation {
   /** false: se ve una sola vez y se queda en el último cuadro. */
   loop: boolean;
-  /** Con presentación: los primeros introCount cuadros van una vez en introMs, y el resto en ciclo en loopMs. */
+  /** Con presentación: los primeros introCount cuadros van una vez y el resto en ciclo. */
   introCount: number;
-  introMs: number;
-  loopMs: number;
 }
 
 export const CAPI_SCENES: Record<CapiBody, Record<CapiScene, CapiSceneAnimation>> = {
@@ -262,6 +346,8 @@ ${bodiesTs(anims.scenes)}
 
 export interface CapiRunnerAnimation {
   frames: ImageSourcePropType[];
+  /** Cuánto dura cada cuadro en ms. */
+  frameMs: readonly number[];
   /** Duración de un ciclo de las patas. */
   durationMs: number;
   /** Cuánto tarda en cruzar la pantalla. */
@@ -277,6 +363,45 @@ export interface CapiRunnerAnimation {
 export const CAPI_RUNNER: Record<CapiBody, CapiRunnerAnimation> = {
   normal: ${runnerTs(runners.normal)},
   gordo: ${runnerTs(runners.gordo)},
+};
+
+export interface CapiIdleExtra extends CapiAnimation {
+  /** Nombre de la acción (estira, bostezo…): también es su clave en CAPI_IDLE_PIXELS. */
+  id: string;
+  /** Cuánto sale comparada con las otras (por peso). */
+  weight: number;
+}
+
+/**
+ * Lo que hace quieto al azar (V2b): parpadeos y acciones cortas. Todas empiezan y terminan en el
+ * cuadro 1 de quieto, así que solo arrancan cuando quieto está en ese cuadro.
+ */
+export interface CapiIdle {
+  /** Cada cuánto parpadea: un tiempo al azar entre [mín, máx] ms. */
+  blinkEveryMs: readonly [number, number];
+  /** Probabilidad de que el parpadeo sea doble. */
+  doubleChance: number;
+  blink: CapiAnimation;
+  blinkDouble: CapiAnimation;
+  /** Cada cuánto hace una acción: al azar entre [mín, máx] ms. */
+  extrasWaitMs: readonly [number, number];
+  /** No repetir la acción anterior. */
+  noRepeat: boolean;
+  extras: readonly CapiIdleExtra[];
+}
+
+export const CAPI_IDLE: Record<CapiBody, CapiIdle> = {
+${Object.entries(idle).map(([body, q]) => `  ${body}: {
+    blinkEveryMs: ${list(q.blinkEveryMs)},
+    doubleChance: ${q.doubleChance},
+    blink: ${animTs(q.blink, 4)},
+    blinkDouble: ${animTs(q.blinkDouble, 4)},
+    extrasWaitMs: ${list(q.extrasWaitMs)},
+    noRepeat: ${q.noRepeat},
+    extras: [
+${q.extras.map((e) => `      ${animTs(e, 6).replace('{', `{\n        id: '${e.id}',\n        weight: ${e.weight},`)},`).join('\n')}
+    ],
+  },`).join('\n')}
 };
 
 /** Capi sentado sobre el campo de escritura con la meta cumplida (manifest: peek). */
@@ -302,6 +427,11 @@ ${pixelsOfTs(pixels.states)}
 
 export const CAPI_SCENE_PIXELS: Record<CapiBody, Record<CapiScene, readonly (readonly string[])[]>> = {
 ${pixelsOfTs(pixels.scenes)}
+};
+
+/** Quieto al azar: \`blink\`, \`blinkDouble\` y cada acción por su id (ver CAPI_IDLE en frames.ts). */
+export const CAPI_IDLE_PIXELS: Record<CapiBody, Readonly<Record<string, readonly (readonly string[])[]>>> = {
+${pixelsOfTs(pixels.idle)}
 };
 `;
 

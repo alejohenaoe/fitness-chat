@@ -8,10 +8,12 @@ import { useOnline } from '../../services/network';
 import { useAppStore } from '../../stores/useAppStore';
 import { selectGordo, useCapi } from '../../stores/useCapi';
 import { useToast } from '../../stores/useToast';
-import { capiBubble, capiMood, daysOverGoal, isAsleep } from '../../utils/capiMood';
+import { useCapiPrefs } from '../../stores/useCapiPrefs';
+import { capiBubble, capiMood, isAsleep, isGordito } from '../../utils/capiMood';
 import { useMetaToday } from '../../hooks/useMetaToday';
 import type { DayHistory } from '../../types';
 import { Capi } from './Capi';
+import type { CapiState } from './frames';
 import { useCapiBubbleColors } from './bubbleColors';
 import { TAB_BAR_ROW } from '../../constants/layout';
 
@@ -19,23 +21,38 @@ import { TAB_BAR_ROW } from '../../constants/layout';
 const CAPI_W = 46;
 /** Cada cuánto se revisa si Capi ya se durmió. */
 const SLEEP_CHECK_MS = 5000;
+/** Los estados del Capi de la barra que se ven más seguido: quedan listos para no armarse de nuevo. */
+const SLOT_WARM: readonly CapiState[] = ['quieto', 'saluda', 'camina'];
 
 /**
- * Días pasados de la meta (D3), guardados en useCapi para la barra, los momentos y Capi grande.
- * Se pide una vez por día; sin conexión espera sola. Va en app/(tabs)/_layout.tsx, que no se
- * desmonta con el teclado.
+ * ¿Capi va gordito? (regla de la V2b, `isGordito`), guardado en useCapi para la barra, los momentos y
+ * Capi grande. Se pide una vez por día (hoy y los 7 días terminados antes); sin conexión espera sola.
+ * Si estaba gordito la última vez (guardado en el teléfono) y ya no, da un saltito de feliz al volver.
+ * Va en app/(tabs)/_layout.tsx, que no se desmonta con el teclado.
  */
-export function useSyncDaysOver(enabled: boolean) {
+export function useSyncGordito(enabled: boolean) {
   const today = format(new Date(), 'yyyy-MM-dd');
   const { data } = useQuery({
-    queryKey: ['capi-days-over', today],
-    queryFn: async () =>
-      daysOverGoal((await api.get<{ days: DayHistory[] }>('/dashboard/history/?days=8')).data.days),
+    queryKey: ['capi-gordito', today],
+    queryFn: async () => isGordito((await api.get<{ days: DayHistory[] }>('/dashboard/history/?days=8')).data.days),
     enabled,
     staleTime: 30 * 60_000,
   });
   useEffect(() => {
-    if (data != null) useCapi.getState().setDaysOver(data);
+    if (data == null) return;
+    let cancelled = false;
+    (async () => {
+      await useCapiPrefs.getState().load();
+      if (cancelled) return;
+      const was = useCapiPrefs.getState().wasGordito;
+      const capi = useCapi.getState();
+      capi.setGordito(data);
+      if (was && !data) capi.play('feliz');
+      if (was !== data) useCapiPrefs.getState().setWasGordito(data);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [data]);
 }
 
@@ -54,7 +71,6 @@ export function CapiTabSlot() {
   const moments = useCapi((s) => s.moments);
   const lastTouch = useCapi((s) => s.lastTouch);
   const bubbleOpen = useCapi((s) => s.bubble !== null);
-  const daysOver = useCapi((s) => s.daysOver);
   const gordoNow = useCapi(selectGordo);
   // Mientras Capi come, anota o corre, está grande en el centro de Hoy o sentado sobre el campo
   // de escritura, su hueco queda vacío (nunca hay dos Capis a la vez).
@@ -86,7 +102,7 @@ export function CapiTabSlot() {
     greeting: moments.saluda,
     walking: moments.camina,
     asleep: isAsleep(now, lastTouch),
-    daysOver,
+    gordito: gordoNow,
     metaToday,
   });
   const state = mood.state;
@@ -120,8 +136,20 @@ export function CapiTabSlot() {
       className="flex-1 items-center justify-end"
       style={{ minHeight: TAB_BAR_ROW }}
     >
-      {/* key: cada estado empieza en su primer cuadro. */}
-      {away ? null : <Capi key={`${state}-${gordo}`} state={state} gordo={gordo} width={CAPI_W} />}
+      {/*
+        Un solo Capi que no se arma de nuevo al cambiar de estado (en Android se veía un parpadeo vacío):
+        quieto, saluda y camina quedan montados y escondidos, y cada estado empieza en su primer cuadro.
+        Mientras está en el centro (comer, anotar, cargando) se esconde y espera, en vez de desmontarse.
+      */}
+      <Capi
+        key={gordo ? 'gordo' : 'normal'}
+        state={state}
+        gordo={gordo}
+        width={CAPI_W}
+        warm={SLOT_WARM}
+        paused={away}
+        style={away ? { opacity: 0 } : undefined}
+      />
     </Pressable>
   );
 }

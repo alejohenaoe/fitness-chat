@@ -5,8 +5,11 @@ import { formatKcal } from './format';
 /** A cuántas kcal o menos de la meta se cumple el día (trofeo). */
 export const META_WINDOW = 150;
 
-/** Cuánto dura cada parte (maqueta; V1: comer 2,6 s, anotar 2,4 s y la meta 5 s). */
-export const CELEBRATION_MS = { eat: 2600, note: 2400, big: 3800, bigExercise: 2600, meta: 5000, small: 2800 } as const;
+/**
+ * Cuánto dura cada celebración (maqueta; la meta 5 s). Lo que duran comer y anotar sale del arte
+ * (CAPI_SCENES en frames.ts), para que la escena no se corte si cambia.
+ */
+export const CELEBRATION_MS = { big: 3800, bigExercise: 2600, meta: 5000, small: 2800 } as const;
 
 /** Lo que dice Capi mientras anota (V1). */
 export const NOTE_TEXT = 'Anotado. Meta de hoy cumplida.';

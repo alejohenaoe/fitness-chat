@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { CAPI_PEEK } from '../components/capi/frames';
+import { CAPI_PEEK, CAPI_RUNNER, CAPI_SCENES, CAPI_STATES } from '../components/capi/frames';
+import { wholeCycles } from '../utils/capiFrames';
 import type { Celebration, CelebrationPlan } from '../utils/capiCelebration';
-import { CELEBRATION_MS } from '../utils/capiCelebration';
-import { GORDITO_DAYS } from '../utils/capiMood';
 
-/** Momentos cortos de Capi y cuánto duran (maqueta). */
+/**
+ * Momentos cortos de Capi y cuánto duran más o menos (maqueta). Al jugarlos se ajustan a ciclos
+ * completos de su animación (V2: cada una con su ritmo, gordito más lento), para no cortarla a la mitad.
+ */
 export const CAPI_MOMENTS = {
   /** Tras registrar algo: salta. */
   feliz: 2600,
@@ -22,6 +24,14 @@ const WORRIED_MS = 6000;
 const BUBBLE_MS = 5000;
 /** Cuánto se ve la burbuja del aviso sobre el campo (manifest: 5 s; 7 s desde el 2026-12-21, por lo mismo). */
 const PEEK_BUBBLE_MS = 7000;
+/**
+ * Comer y anotar avisan cuando terminan (`finishLead`). Si la escena no llega a avisar (p. ej. la app
+ * se fue a segundo plano), la celebración sale igual tras su duración más este margen.
+ */
+const LEAD_GRACE_MS = 1500;
+/** Qué hacer al terminar comer o anotar: la celebración que espera, si hay. */
+let pendingShow: (() => void) | null = null;
+
 /** Cuánto tarda en irse la celebración (maqueta). */
 const LEAVE_MS = 520;
 
@@ -30,6 +40,13 @@ const todayKey = () => {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
+
+/** Cuánto dura cada entrada antes de la celebración, en ms: escena de comer, de anotar y cruce corriendo. */
+export interface LeadMs {
+  eat: number;
+  note: number;
+  run: number;
+}
 
 interface CapiStore {
   /** Grabando una nota de voz. */
@@ -45,10 +62,12 @@ interface CapiStore {
   lastTouch: number;
   /** Lo que dice Capi en su burbuja, o null si está cerrada. */
   bubble: string | null;
-  /** Días seguidos pasado de la meta antes de hoy (D3); lo actualiza app/(tabs)/_layout.tsx. */
-  daysOver: number;
+  /** Capi va gordito (regla de la V2b, `isGordito` en utils/capiMood.ts); lo actualiza app/(tabs)/_layout.tsx. */
+  gordito: boolean;
   /** Capi está comiendo o anotando en el centro, o corriendo por la pantalla (antes de celebrar). */
   lead: 'eat' | 'run' | 'note' | null;
+  /** Sube con cada entrada: si llega otro registro mientras come, la escena empieza de nuevo (key). */
+  leadKey: number;
   celebration: (Celebration & { leaving: boolean }) | null;
   /** Día en que ya salió el trofeo (D7). */
   metaShownOn: string | null;
@@ -67,10 +86,15 @@ interface CapiStore {
   touch: () => void;
   showBubble: (text: string) => void;
   hideBubble: () => void;
-  setDaysOver: (n: number) => void;
+  setGordito: (on: boolean) => void;
   setStageShown: (on: boolean) => void;
-  /** Después de un registro: comer o correr y luego la celebración (ver capiCelebration.ts). */
-  celebrate: (plan: CelebrationPlan, runMs: number) => void;
+  /**
+   * Después de un registro: comer, anotar o correr y luego la celebración (ver capiCelebration.ts).
+   * `leadMs`: cuánto dura cada entrada con el cuerpo de ahora (escenas de frames.ts y cruce del corredor).
+   */
+  celebrate: (plan: CelebrationPlan, leadMs: LeadMs) => void;
+  /** La escena de comer o de anotar terminó: sigue la celebración (o se va, si no hay). */
+  finishLead: () => void;
   closeCelebration: () => void;
   showPeek: () => void;
   hidePeek: () => void;
@@ -79,8 +103,14 @@ interface CapiStore {
 /** ¿El trofeo ya salió hoy? (D7) */
 export const selectMetaShownToday = (s: CapiStore) => s.metaShownOn === todayKey();
 
-/** ¿Capi va gordito? (D3: 3 días seguidos o más pasado de la meta.) */
-export const selectGordo = (s: CapiStore) => s.daysOver >= GORDITO_DAYS;
+/** ¿Capi va gordito? (regla de la V2b) */
+export const selectGordo = (s: CapiStore) => s.gordito;
+
+/** Lo que dura cada entrada según el arte (V2: gordito más lento), para no cortarla. */
+export const leadMsFor = (gordo: boolean): LeadMs => {
+  const body = gordo ? 'gordo' : 'normal';
+  return { eat: CAPI_SCENES[body].comer.durationMs, note: CAPI_SCENES[body].anota.durationMs, run: CAPI_RUNNER[body].crossMs };
+};
 
 const timers: Partial<Record<
   CapiMoment | 'worried' | 'bubble' | 'lead' | 'celebration' | 'leave' | 'peekBubble' | 'peekOut',
@@ -99,8 +129,9 @@ export const useCapi = create<CapiStore>((set) => ({
   moments: { feliz: false, saluda: false, camina: false },
   lastTouch: Date.now(),
   bubble: null,
-  daysOver: 0,
+  gordito: false,
   lead: null,
+  leadKey: 0,
   celebration: null,
   metaShownOn: null,
   stageShown: false,
@@ -125,9 +156,10 @@ export const useCapi = create<CapiStore>((set) => ({
       set({ bubble: null });
     }
     set((s) => ({ moments: { ...s.moments, [moment]: true } }));
+    const cycleMs = CAPI_STATES[selectGordo(useCapi.getState()) ? 'gordo' : 'normal'][moment].durationMs;
     timers[moment] = setTimeout(
       () => set((s) => ({ moments: { ...s.moments, [moment]: false } })),
-      CAPI_MOMENTS[moment],
+      wholeCycles(CAPI_MOMENTS[moment], cycleMs),
     );
   },
 
@@ -142,16 +174,19 @@ export const useCapi = create<CapiStore>((set) => ({
     clearTimeout(timers.bubble);
     set({ bubble: null });
   },
-  setDaysOver: (daysOver) => set({ daysOver }),
+  setGordito: (gordito) => set({ gordito }),
   setStageShown: (stageShown) => set({ stageShown }),
 
-  celebrate: (plan, runMs) => {
+  celebrate: (plan, leadMs) => {
     // Nada que mostrar (p. ej. un registro de otro día): no cortar lo que esté en pantalla.
     if (!plan.lead && !plan.celebration) return;
     clearTimeout(timers.lead);
     clearTimeout(timers.celebration);
     clearTimeout(timers.leave);
+    pendingShow = null;
     const show = () => {
+      clearTimeout(timers.lead);
+      pendingShow = null;
       const c = plan.celebration;
       set({ lead: null, celebration: c ? { ...c, leaving: false } : null });
       if (c?.meta) set({ metaShownOn: todayKey() });
@@ -161,12 +196,19 @@ export const useCapi = create<CapiStore>((set) => ({
       show();
       return;
     }
-    set({ lead: plan.lead, celebration: null });
+    set((s) => ({ lead: plan.lead, leadKey: s.leadKey + 1, celebration: null }));
     // Maqueta: la celebración sale justo cuando Capi termina de comer o de cruzar (un poco antes).
-    // Al anotar no hay celebración: solo se va cuando termina la escena.
-    const leadMs = plan.lead === 'eat' ? CELEBRATION_MS.eat : plan.lead === 'note' ? CELEBRATION_MS.note : runMs - 100;
-    timers.lead = setTimeout(show, leadMs);
+    // Al anotar no hay celebración: solo se va cuando termina la escena. Comer y anotar avisan al
+    // terminar (finishLead), porque la escena puede tardar en empezar; el temporizador es el respaldo.
+    if (plan.lead === 'run') {
+      timers.lead = setTimeout(show, leadMs.run - 100);
+      return;
+    }
+    pendingShow = show;
+    timers.lead = setTimeout(show, (plan.lead === 'eat' ? leadMs.eat : leadMs.note) + LEAD_GRACE_MS);
   },
+
+  finishLead: () => pendingShow?.(),
 
   closeCelebration: () => {
     clearTimeout(timers.celebration);

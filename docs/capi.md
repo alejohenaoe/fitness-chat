@@ -93,3 +93,89 @@ La V1 es la referencia oficial de Capi. Está en el tablero «Capi V1 · bloquea
 **Para una versión futura:** tomando agua, racha, estirando, pesas, bostezando, despertando, confundido, sesión vencida (tablero «Más animaciones (v15)»).
 
 **En la app:** `scripts/capi-pixels.mjs` lee `v1/manifest.json` desde el 2026-12-21. Gordito va a la misma velocidad por cuadro que el normal, también en las escenas, aunque el manifest diga «1,6 veces más lento» (decidido el 2026-12-19; confirmado como V1-1). El análisis de la migración está en `docs/phaseC-capi-analysis.md`, sección 15. Las carpetas viejas de la raíz de `assets/capi/` (estados y `manifest.json` de la versión 2) y los íconos originales de Expo se borraron el 2026-12-21 (V1.d).
+
+## Versión 2 (aprobada el 26 de diciembre de 2026)
+
+Todas las animaciones rehechas con las técnicas de `docs/pixel-art-referencia.md`: duración propia por cuadro (pausas en los momentos clave y movimiento rápido entre ellos), anticipación, recorridos en arco, la cabeza que llega un cuadro tarde, transiciones de ojos y acciones secundarias. Archivos en `mobile/assets/capi/v2/` (normal y gordito, 309 cuadros) con su `manifest.json` completo; el corredor, el asomo, las burbujas y la prioridad siguen saliendo de `v1/`. Maqueta de referencia: «Capi V2 · todas las animaciones con técnicas».
+
+**Cambios en el manifiesto (el código debe leerlos):**
+- `frameMs`: lista con la duración de cada cuadro en ms. Si una animación no la trae, se reparte `duration_ms` entre los cuadros como en la V1.
+- `frameOffsetY` (solo `feliz`): cuánto sube Capi en cada cuadro, en px a 8×. Reemplaza al salto fijo de la V1. Gordito no salta (todo en 0).
+- `meta` sigue con `intro` y `loopFrames`; `introMs` y `loopMs` son la suma de sus `frameMs`.
+- `piensa` ahora mide 45 × 40 (globo de texto a la derecha) y usa `anchorLeft`, como `comer`, `anota` y `meta`. `escucha` sigue en 50 × 40 con `offsetX`.
+- Gordito trae sus propios tiempos (en general 1,6 veces más lentos; escuchando 1,19).
+
+**Qué cambió en cada una:**
+1. **Quieto** (10 cuadros, 2,5 s): respira con la cabeza un cuadro después del cuerpo y pausas arriba y abajo; dos respiraciones por ciclo con un parpadeo en la segunda.
+2. **Caminando** (8, 0,7 s): la cabeza llega un cuadro tarde; el contacto del paso dura un poco más.
+3. **Feliz** (7, 1,2 s): se agacha, despega con los brazos, pausa arriba con los brazos más altos, aterriza aplastándose y se recupera. La cabeza va siempre con el cuerpo. Gordito: mismo ritmo, sin salto.
+4. **Saludando** (12, 1 s): las 4 poses de la V1 sostenidas y los intermedios rápidos; parpadeo de 60 ms.
+5. **Escuchando** (16, 1,45 s): ondas rápidas que se sostienen y un asentimiento de 1 px al llegar la tercera.
+6. **En la meta / se asoma** (12, 2 s): se queda más tiempo con la cabeza inclinada (ojitos de perrito).
+7. **Escaneando** (8, 1,6 s): la lupa va derecha, con el mango recto bajo el centro del lente; la misma mano la lleva en arco de un ojo al otro, los ojos la siguen y un brillo recorre el vidrio.
+8. **Pensando** (12, 2,3 s): golpecitos en la barbilla, la cabeza se inclina y aparece un globo de texto ovalado (colita, globo chico, globo) con los tres puntos suspensivos saliendo uno a uno.
+9. **Durmiendo** (8, 3 s): respiración lenta con pausas, la cabeza cabecea tarde, la boca se abre al inhalar y las Z suben en zigzag.
+10. **Preocupado** (24, 3,4 s): manitos juntas que se frotan en vaivén, cejas que suben al mirar a un lado, parpadeo con ojos entrecerrados y una gota que nace chiquita, baja con gravedad y desaparece. Gordito: ojos redondos y brazos cortos como en la V1.
+11. **Comiendo** (escena, 20, 2,9 s): mira la manzana, la sube en arco, «¡wow!» sostenido, «¡ñam!», mordisco con impacto, masticado con la cabeza y sonrisa final sostenida. Brillos con borde dorado oscuro.
+12. **Lo anota** (escena, 10, 2,15 s): sube el sello antes de golpear, el golpe aplasta el cuerpo 1 px, la libreta se voltea pasando por un cuadro de canto y la muestra con una pausa larga.
+13. **Meta cumplida** (escena, 4 + 4 cuadros): lo recibe, se agacha, sube la copa rápido y en el ciclo se queda arriba y baja rápido («¡sí! ¡sí!»).
+
+**Decisiones para llevarla a la app (26 de diciembre de 2026):**
+- **Gordito usa los tiempos propios de la V2** (en general 1,6 veces más lentos). Reemplaza la regla de la V1 de «misma velocidad por cuadro que el normal».
+- **Salto de feliz:** el de `frameOffsetY` (más bajo que el de la V1); gordito no salta.
+- **Pensando:** basta con el globo de la V2; el texto «Capi está pensando…» del indicador se quita.
+- El zip duplicado (`assets/capi/_to_delete/capi-v2.zip`, igual a `v2/`) se borró.
+
+### Ajustes del 27 de diciembre de 2026 (también en la V2)
+
+**Gordito con cara tierna.** En todas sus animaciones gordito tiene ahora los ojos redondos y la sonrisa del normal. El cuerpo rellenito es lo que avisa que se pasó de la meta; la cara muestra cariño, nunca cansancio ni culpa. La gota de sudor queda solo en las de esfuerzo (caminando, feliz y meta cumplida).
+
+**Sin retraso de cabeza.** La cabeza y el cuerpo se mueven siempre juntos (normal y gordito). Única excepción: el asentimiento de 1 px de Escuchando al llegar la tercera onda.
+
+**Quieto con vida** (4 cuadros, 1,48 s): respira con cabeza y cuerpo juntos y las manitos se adelantan 1 px. En el manifiesto trae dos campos nuevos:
+- `blinks`: parpadeo cada 3 a 6 s (`everyMs`); con probabilidad `doubleChance` (20 %) es doble.
+- `extras`: cada 8 a 15 s (`waitMs`) hace una acción corta elegida por `weight`, sin repetir la anterior (`noRepeat`). Son: se estira (peso 4), bostezo (3), guiño con brillo de la banda (3), saltito (3, con `frameOffsetY`), tararea (3) y la mariposa (1, la rara). Cada una dura entre 1 y 3 s.
+- Parpadeos y acciones empiezan y terminan en el cuadro 1 de quieto: el código solo debe lanzarlos cuando quieto esté en ese cuadro.
+- Gordito tiene el mismo ritmo y las mismas acciones.
+
+**Nueva regla de gordito** (reemplaza `daysOver >= 3` en `capiMood.ts`). Se revisa con los días ya terminados (hoy no cuenta):
+
+> Capi está gordito si en los últimos 7 días se pasó de la meta 5 o más veces **y** ayer también se pasó.
+
+- Pasarse = superar la meta en más de un 10 %.
+- Un día sin registros no cuenta ni como bueno ni como malo.
+- Un día bueno lo devuelve a normal al día siguiente; al volver, celebra con Feliz.
+
+| Últimos 7 días (✗ se pasó, ✓ bien; el último es ayer) | Resultado |
+|---|---|
+| ✗ ✗ ✓ ✗ ✗ ✓ ✗ | Gordito: 5 pasados y ayer se pasó. |
+| ✗ ✗ ✗ ✗ ✗ ✗ ✓ | Normal: ayer fue bueno. |
+| ✗ ✓ ✗ ✓ ✗ ✓ ✗ | Normal: solo 4 de 7. |
+
+## Versión 2b (27 de diciembre de 2026)
+
+Arte nuevo sobre la V2 (`capi-v2b.zip`, ya en `mobile/assets/capi/v2/`; el quieto anterior se borró en el cierre del 28 de diciembre).
+
+- **Quieto vivo:** respiración de 4 cuadros (1,48 s; gordito igual de rápido). Parpadea al azar cada 3–6 s (2 de cada 10, doble) y cada 8–15 s hace una acción corta por peso y sin repetir la anterior: se estira (4), bosteza (3), se pone la banda (3), salta (3), tararea (3) y la mariposa (1). Todo empieza y termina en el cuadro 1 de quieto, así que solo arranca ahí; mientras tanto la respiración espera.
+- **Gordito tierno:** la cara del normal en todas las animaciones, sin retraso de cabeza (salvo el asentimiento de escuchando) y la gota de sudor solo en esfuerzo. También cambiaron cuadros del normal en caminando, durmiendo y meta cumplida.
+- **Regla de gordito nueva:** de los últimos 7 días terminados, se pasó en 5 o más **y** el último día con comidas también. Pasarse = comer más de un 10 % sobre la meta. Un día sin comidas no cuenta. Un día bueno lo devuelve a normal al día siguiente, con un saltito de feliz (se guarda en el teléfono si estaba gordito).
+
+**Decisiones (27 de diciembre de 2026):**
+- Se respeta el arte: el salto de quieto también sube en gordito (feliz gordito sigue sin salto, así viene en el arte). Con «reducir movimiento», el salto se hace sin despegarse del piso, como feliz.
+- **Solo lo comido** cuenta para pasarse, no lo neto: la meta ya incluye la actividad del perfil (FAO/OMS/ONU 2004: el nivel de actividad suma trabajo y tiempo libre) y las calorías del ejercicio son la estimación menos precisa (relojes y pulseras: 10–40 % de error). El 10 % es el margen de la fórmula de la meta (Mifflin-St Jeor acierta dentro de ±10 % en cerca de 4 de cada 5 adultos, Frankenfield 2005). La ventana de 7 días va con que el balance de energía se ve por semana, no por día (Hall 2011).
+- Pendiente aparte: el «Quedan…» de la app resta el ejercicio aunque la meta ya incluye la actividad (posible doble conteo). Revisarlo en su propia fase para que Capi y los números vuelvan a coincidir.
+
+### Ajustes del 28 de diciembre de 2026 (revisados en el teléfono)
+
+- **Ritmo de quieto más tranquilo** (`CAPI_IDLE_PACE` en `mobile/src/utils/capiMood.ts`; el `manifest.json` no se toca): parpadea cada 4–8 s; la primera acción sale a los 20–30 s y las siguientes cada 35–60 s. Pesos: se estira 3, tararea 3, banda 3, salta 2, mariposa 1. El bostezo ya no sale al azar: avisa que se va a dormir, 30 s antes (de noche, a los 15 s). Cada toque de la pantalla vuelve a empezar la cuenta. En 3 min sin tocar salen unas 3 acciones, luego el bostezo y se duerme.
+- **Sin parpadeo vacío al cambiar:** en Android, armar un dibujo nuevo dejaba un instante sin Capi. Ahora lo que puede salir ya está montado y escondido: en quieto, los parpadeos, la próxima acción y el bostezo; en la barra, quieto, saluda y camina. Cuando Capi sale al centro (comer, anotar, cargando), el de la barra se esconde y espera en vez de desmontarse.
+- **Se acepta así:** al terminar de saludar, el brazo baja de golpe a quieto (ningún cuadro de saluda lo baja). Más adelante se verá si se pide ese arte. En el arte, estira y salto empiezan en el cuadro 3 de quieto (no en el 1); en el teléfono no se nota.
+
+## Versión 2 (bloqueada el 28 de diciembre de 2026)
+
+La V2, con los cambios de la V2b y los ajustes de arriba, es la referencia oficial de Capi. Sus archivos están en `mobile/assets/capi/v2/` con su `manifest.json`. No se edita: los cambios nuevos van a una versión siguiente.
+
+- `scripts/capi-pixels.mjs` lee `v2/manifest.json` y, para lo que la V2 no trae (corredor, asomo, burbujas, prioridad), `v1/manifest.json`. Por eso ese archivo se queda. Los cuadros de la V1 (`v1/normal/`, `v1/gordito/`, 118 archivos) y `assets/capi/_to_delete/` se borraron el 28 de diciembre; siguen en el historial de git.
+- `scripts/capi-splash-android.mjs` toma el primer cuadro de saluda de `v2/` (mismos píxeles que el de la V1: el ícono no cambió).
+- El menú de prueba (mantener presionado a Capi) se quitó en el cierre.
+- Pendiente aparte: el doble conteo del ejercicio en «Quedan…» (ver la V2b).

@@ -39,14 +39,17 @@ export function AnimatedSplash({ ready }: { ready: boolean }) {
   const wordmark = useSharedValue(Platform.OS === 'android' ? 0 : 1);
   const hidden = useRef(false);
 
-  // Capi saluda: los cuadros de «saluda» en bucle; tras un ciclo completo ya puede irse.
+  // Capi saluda: los cuadros de «saluda» en bucle, cada uno con su duración (V2: frameMs).
   useEffect(() => {
-    const per = SALUDA.durationMs / SALUDA.frames.length;
-    const id = setInterval(() => setFrame((f) => (f + 1) % SALUDA.frames.length), per);
+    const t = setTimeout(() => setFrame((f) => (f + 1) % SALUDA.frames.length), SALUDA.frameMs[frame]);
+    return () => clearTimeout(t);
+  }, [frame]);
+
+  // Tras un ciclo completo ya puede irse.
+  useEffect(() => {
     const t = setTimeout(() => setWaved(true), SALUDA.durationMs);
     const max = setTimeout(() => setTimedOut(true), MAX_WAIT_MS);
     return () => {
-      clearInterval(id);
       clearTimeout(t);
       clearTimeout(max);
     };
