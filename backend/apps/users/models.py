@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
 
 
 class UserProfile(models.Model):
@@ -96,3 +97,30 @@ class UserProfile(models.Model):
         self.protein_target_g = protein_g
         self.fat_target_g = fat_g
         self.carbs_target_g = carbs_g
+
+
+class LoginAttempt(models.Model):
+    """Inicios de sesión fallidos y cuentas creadas, para el límite de intentos (Fase L).
+
+    Solo el correo (normalizado), la IP y la hora: nunca la contraseña. Se borran pasado 1 día (`throttle.prune`).
+    """
+
+    KIND_CHOICES = [
+        ("login_failed", "Inicio de sesión fallido"),
+        ("register", "Cuenta creada"),
+    ]
+
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    email = models.CharField(max_length=254, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["kind", "email", "created_at"]),
+            models.Index(fields=["kind", "ip", "created_at"]),
+            models.Index(fields=["created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.email or '-'} {self.ip or '-'}"
