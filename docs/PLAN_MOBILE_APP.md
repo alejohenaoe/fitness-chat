@@ -1,6 +1,6 @@
 # FitnessChat Mobile — Phased Implementation Plan
 
-> Status: **Fases 0 a 8 y C completadas** (Fase 8 cerrada el 2026-12-26, sin el paso opcional 8.7; Capi el 2026-12-21; Capi V2 bloqueada el 2026-12-28, falta su PR). Siguiente: cerrar la Fase E (revisión final pendiente) y la Fase L (límite de intentos; la Fase D quedó lista el 2026-12-28); luego la Fase 9 (publicación)
+> Status: **Fases 0 a 8 y C completadas** (Fase 8 cerrada el 2026-12-26, sin el paso opcional 8.7; Capi el 2026-12-21; Capi V2 bloqueada el 2026-12-28, falta su PR). Siguiente: cerrar la Fase E (revisión final pendiente; las Fases D y L quedaron listas el 2026-12-28); luego la Fase 9 (publicación)
 > Target: React Native (Expo) app for iOS and Android with the same functionality as the web app.
 > Rule: no phase starts coding until its analysis gate is approved. No git operations without explicit approval (see `AGENTS.md`).
 
@@ -240,7 +240,7 @@ The mockups come right after the baseline on purpose: they are the cheapest plac
 | C. Capi V2 | ✅ 2026-12-26 (`docs/capi-v2-plan.md`) | ✅ 2026-12-28 | ✅ 2026-12-28 (en el teléfono) | (falta el PR) |
 | E. No emojis | ✅ 2026-12-26 (`docs/phaseE-emojis-analysis.md`) | ☐ | ☐ | |
 | D. Django 5.2 LTS | ✅ 2026-12-28 (`docs/django-5.2-plan.md`) | ✅ 2026-12-28 | ✅ 2026-12-28 (pruebas, Postgres local y producción desde el celular) | #41 |
-| L. Login attempt limit | ✅ 2026-12-27 (decisiones; plan por pasos en `docs/login-throttle-plan.md`) | ☐ | ☐ | |
+| L. Login attempt limit | ✅ 2026-12-27 (decisiones; plan por pasos en `docs/login-throttle-plan.md`) | ✅ 2026-12-28 (L.1–L.4) | ✅ 2026-12-28 (pruebas, Postgres local y producción desde el celular y la web) | #44 |
 | 9. Release | ☐ | ☐ | ☐ | |
 
 > Las etiquetas `phase-N-done` que pide la regla de cada fase nunca se crearon (`git tag` está vacío al 2026-12-15); cada fase queda registrada por su PR. Fechas en hora de Colombia, según la fecha de merge de cada PR.
