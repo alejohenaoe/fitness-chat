@@ -32,6 +32,7 @@ Aplicación de seguimiento nutricional y de ejercicio asistida por IA. El usuari
 - **Perfil** — datos antropométricos, actividad y objetivo; al guardar se recalculan el TDEE (Mifflin–St Jeor) y los objetivos de calorías y macros según el objetivo.
 - **Capi (solo en la app móvil)** — la mascota, un capibara en pixel art que vive en el centro de la barra de pestañas y reacciona a lo que pasa: escucha, piensa, come, corre, celebra los registros y la meta del día, y se pone gordito tras varios días pasado de la meta. Diseño en `docs/capi.md`.
 - **Autenticación** — JWT con refresh token, blacklist en logout y renovación automática en el cliente. Registro en 3 pasos y eliminación de cuenta con contraseña.
+- **Límite de intentos** — 5 inicios de sesión fallidos por correo o 20 por IP en 15 minutos bloquean 15 minutos (429), en la API y en el panel de administración; máximo 5 cuentas nuevas por IP en 24 horas. Mientras está bloqueado no se revisa la contraseña. Se cuenta en la tabla `LoginAttempt` (`apps/users/throttle.py`), con la IP de `x-vercel-forwarded-for`; los intentos se borran pasado 1 día.
 
 ## Estructura del proyecto
 
@@ -85,6 +86,8 @@ cp .env.example .env
 | `AI_DAILY_CHAT_LIMIT` / `AI_DAILY_VOICE_LIMIT` | Topes diarios por usuario (por defecto 20 y 10; `0` quita el tope) |
 | `AI_LIMIT_EXEMPT_USER_IDS` | Ids de usuario sin tope, separados por comas (p. ej. la cuenta de desarrollo) |
 | `CHAT_MESSAGE_MAX_CHARS` | Largo máximo de un mensaje del chat (por defecto 1000) |
+| `LOGIN_FAILURE_LIMIT_EMAIL` / `LOGIN_FAILURE_LIMIT_IP` / `LOGIN_FAILURE_WINDOW_MINUTES` | Límite de inicios de sesión fallidos (por defecto 5 por correo y 20 por IP en 15 minutos; `0` lo apaga) |
+| `REGISTER_LIMIT_IP` | Cuentas nuevas por IP en 24 horas (por defecto 5; `0` lo apaga) |
 | `VITE_API_BASE_URL` | URL de la API para la web (por defecto `http://localhost:8000/api/v1`) |
 | `EXPO_PUBLIC_API_BASE_URL` | URL de la API para la app mobile |
 
@@ -225,8 +228,10 @@ Fases 0 a 7 y Fase C (Capi) listas. La app tiene chat con voz y escaneo, Hoy, Pr
 
 Anotados para más adelante; no se están trabajando ahora.
 
-- **Límite de intentos de inicio de sesión.** Los topes diarios de la IA ya existen (20 mensajes y escaneos, 10 notas de voz; ver «Topes diarios por usuario»), pero el inicio de sesión no limita los intentos. Necesita su propia tabla, porque en Vercel la caché es por copia del servidor. Conviene resolverlo antes de publicar la app (Fase 9).
 - **Capacidad de Groq para publicar.** La cuenta gratuita aguanta unos 200 mensajes de IA al día en total (100 llamadas y 200K tokens diarios por modelo, 8K tokens por minuto). Alcanza para la beta de 10 usuarios; para publicar en las tiendas haría falta el plan de pago (Fase 9).
+- **Texto de los bloqueos en la web.** Al bloquear el inicio de sesión o el registro (429), la web muestra «No se pudo entrar / crear la cuenta. Intenta de nuevo en un momento.» en vez del mensaje del servidor (cuánto esperar). La app móvil sí lo muestra. Arreglo en `LoginForm.tsx` y `RegisterFlow.tsx`.
+- **El registro dice si un correo ya existe.** «Ya existe una cuenta con este correo.» permite saber si alguien tiene cuenta (el inicio de sesión ya no lo revela). La alternativa es confirmar por correo; decidir en la Fase 9.
+- **Contraseñas cortas.** El servidor no pide un largo mínimo (la web pide 8 y la app 6). Subirlo a 8 en el servidor y en la app, con el próximo APK.
 - **Texto del límite de voz en las apps.** Al llegar al tope de notas de voz (429), las apps dicen «Intenta en unos minutos», aunque el tope es diario. Arreglo en el cliente (web y móvil).
 - **Zona horaria fija en Bogotá.** El chat calcula «hoy» con la zona del perfil, pero los totales del día (chat, comidas, ejercicio y dashboard) usan `America/Bogota` fija, en 5 sitios. Hoy no se nota: ningún cliente envía la zona y el API no deja cambiarla, así que todos los usuarios quedan en Bogotá. Para alguien en otro país, el día cambia a la hora de Bogotá. Arreglo: una sola función para el rango del día según el perfil, y que la app envíe la zona del teléfono.
 - **Precisión nutricional del chat.** Lo que se registra en el chat usa la estimación de la IA (valores por 100 g × gramos). USDA no se consulta en ningún lado. Usarlo en el chat haría más lenta cada respuesta, necesitaría otra vez el nombre en inglés (quitado en la Fase 8.2) y encuentra mal los platos locales. Por medir antes de decidir.
