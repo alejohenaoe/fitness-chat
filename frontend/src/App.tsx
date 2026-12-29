@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MainLayout } from './components/layout/MainLayout';
 import { ChatPage } from './components/chat/ChatPage';
@@ -10,6 +10,9 @@ import { AuthPage } from './pages/AuthPage';
 import { useAppStore } from './stores/useAppStore';
 import { PWAUpdater } from './components/PWAUpdater';
 import { LogoMark } from './components/brand/Logo';
+
+// Página de prueba de Capi: solo en desarrollo (en el build de producción esto es `null` y no se incluye).
+const CapiLab = import.meta.env.DEV ? lazy(() => import('./pages/CapiLab')) : null;
 
 // Pantalla de carga mientras se revisa si hay sesión: mismo fondo papel que la app.
 function LoadingSplash() {
@@ -31,6 +34,13 @@ function App() {
     initAuth();
   }, []);
 
+  if (CapiLab && window.location.pathname === '/capi-lab') {
+    return (
+      <Suspense fallback={null}>
+        <CapiLab />
+      </Suspense>
+    );
+  }
   if (!initialized) return <LoadingSplash />;
   if (!user) return <AuthPage />;
 
