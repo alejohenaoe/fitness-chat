@@ -8,6 +8,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import UserProfile
+from .throttle import LOCKOUT_MESSAGE, clear_login_failures, client_ip, login_blocked, record_login_failure
 from .serializers import RegisterSerializer, UserSerializer, UserProfileSerializer
 from apps.nutrition.models import MealLog
 from apps.exercise.models import ExerciseLog
@@ -41,11 +42,16 @@ class LoginView(APIView):
     def post(self, request):
         from django.contrib.auth import authenticate
 
-        user = authenticate(
-            username=request.data.get("email"), password=request.data.get("password")
-        )
+        email = request.data.get("email")
+        ip = client_ip(request)
+        # Bloqueado: ni se revisa la contraseña ni se anota el intento (así no se alarga la espera).
+        if login_blocked(email, ip):
+            return Response({"detail": LOCKOUT_MESSAGE}, status=429)
+        user = authenticate(username=email, password=request.data.get("password"))
         if not user:
+            record_login_failure(email, ip)
             return Response({"error": "Credenciales invalidas"}, status=401)
+        clear_login_failures(email)
         refresh = RefreshToken.for_user(user)
         return Response({
             "user": UserSerializer(user).data,

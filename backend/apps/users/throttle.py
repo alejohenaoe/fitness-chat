@@ -7,12 +7,15 @@ from __future__ import annotations
 import ipaddress
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from .models import LoginAttempt
 
 # Los intentos de más de 1 día se borran (L7): ninguna ventana del límite es más larga.
 RETENTION = timedelta(days=1)
+
+LOCKOUT_MESSAGE = "Demasiados intentos. Espera 15 minutos e intenta de nuevo."
 
 
 def client_ip(request) -> str | None:
@@ -45,3 +48,33 @@ def record_attempt(kind: str, email: str, ip: str | None) -> LoginAttempt:
     """Anota un intento y, de paso, limpia los viejos."""
     prune()
     return LoginAttempt.objects.create(kind=kind, email=normalize_email(email), ip=ip)
+
+
+# ── Inicio de sesión (L1, L2) ────────────────────────────────────────────────
+
+def _recent_failures(since, **lookup) -> int:
+    return LoginAttempt.objects.filter(kind="login_failed", created_at__gte=since, **lookup).count()
+
+
+def login_blocked(email, ip: str | None, now=None) -> bool:
+    """¿Este correo o esta IP llegaron al tope de fallos en la ventana? (5 por correo, 20 por IP en 15 min).
+
+    Cuenta igual exista o no la cuenta, para no revelar qué correos están registrados. Un límite en 0 lo apaga.
+    """
+    now = now or timezone.now()
+    since = now - timedelta(minutes=settings.LOGIN_FAILURE_WINDOW_MINUTES)
+    email_limit = settings.LOGIN_FAILURE_LIMIT_EMAIL
+    ip_limit = settings.LOGIN_FAILURE_LIMIT_IP
+    email = normalize_email(email)
+    if email_limit > 0 and email and _recent_failures(since, email=email) >= email_limit:
+        return True
+    return bool(ip_limit > 0 and ip and _recent_failures(since, ip=ip) >= ip_limit)
+
+
+def record_login_failure(email, ip: str | None) -> None:
+    record_attempt("login_failed", email, ip)
+
+
+def clear_login_failures(email) -> None:
+    """Un acierto borra los fallos de ese correo (L1)."""
+    LoginAttempt.objects.filter(kind="login_failed", email=normalize_email(email)).delete()

@@ -1,11 +1,13 @@
 """Fase L: límite de intentos de inicio de sesión y de registro."""
 from datetime import timedelta
 
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.users.models import LoginAttempt
-from apps.users.throttle import client_ip, normalize_email, prune, record_attempt
+from apps.users.throttle import LOCKOUT_MESSAGE, client_ip, normalize_email, prune, record_attempt
+from .helpers import make_user
 
 
 def _request(**meta):
@@ -87,3 +89,93 @@ class RecordAndPruneTests(TestCase):
         record_attempt("login_failed", "ana@example.com", "186.83.1.2")
         self.assertEqual(self.client.get("/admin/users/loginattempt/").status_code, 200)
         self.assertEqual(self.client.get("/admin/users/loginattempt/add/").status_code, 403)
+
+
+@override_settings(LOGIN_FAILURE_LIMIT_EMAIL=5, LOGIN_FAILURE_LIMIT_IP=20, LOGIN_FAILURE_WINDOW_MINUTES=15)
+class LoginLimitTests(TestCase):
+    """L.2: 5 fallos por correo o 20 por IP en 15 minutos → 429 durante la espera."""
+
+    def setUp(self):
+        make_user(email="ana@example.com", password="clave-buena")
+
+    def _login(self, email="ana@example.com", password="mala", ip="186.83.1.2"):
+        return APIClient().post("/api/v1/auth/login/", {"email": email, "password": password}, format="json",
+                                HTTP_X_VERCEL_FORWARDED_FOR=ip)
+
+    def _fail(self, n, **kw):
+        for _ in range(n):
+            self.assertEqual(self._login(**kw).status_code, 401)
+
+    def test_wrong_password_keeps_its_401(self):
+        resp = self._login()
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.json(), {"error": "Credenciales invalidas"})
+
+    def test_four_failures_still_let_you_in(self):
+        self._fail(4)
+        self.assertEqual(self._login(password="clave-buena").status_code, 200)
+
+    def test_five_failures_block_even_the_right_password(self):
+        self._fail(5)
+        resp = self._login(password="clave-buena")
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp.json(), {"detail": LOCKOUT_MESSAGE})
+        self.assertEqual(LOCKOUT_MESSAGE, "Demasiados intentos. Espera 15 minutos e intenta de nuevo.")
+
+    def test_blocked_attempts_are_not_counted(self):
+        self._fail(5)
+        for _ in range(3):
+            self.assertEqual(self._login().status_code, 429)
+        self.assertEqual(LoginAttempt.objects.count(), 5)
+
+    def test_block_ends_when_the_window_passes(self):
+        self._fail(5)
+        LoginAttempt.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+        self.assertEqual(self._login(password="clave-buena").status_code, 200)
+
+    def test_a_success_clears_the_failures(self):
+        self._fail(4)
+        self.assertEqual(self._login(password="clave-buena").status_code, 200)
+        self.assertEqual(LoginAttempt.objects.count(), 0)
+        self._fail(4)
+        self.assertEqual(self._login(password="clave-buena").status_code, 200)
+
+    def test_unknown_email_gets_the_same_answers(self):
+        # No revela si el correo existe: 401 iguales y el mismo 429.
+        for _ in range(5):
+            resp = self._login(email="nadie@example.com")
+            self.assertEqual((resp.status_code, resp.json()), (401, {"error": "Credenciales invalidas"}))
+        self.assertEqual(self._login(email="nadie@example.com").json(), {"detail": LOCKOUT_MESSAGE})
+
+    def test_capitals_and_spaces_count_as_the_same_email(self):
+        for email in ("ana@example.com", "ANA@example.com", " Ana@Example.com ", "ana@EXAMPLE.com", "ana@example.com"):
+            self._login(email=email)
+        self.assertEqual(self._login(password="clave-buena").status_code, 429)
+
+    def test_other_users_are_not_affected_by_one_email(self):
+        make_user(email="luis@example.com", password="otra-clave")
+        self._fail(5)
+        resp = self._login(email="luis@example.com", password="otra-clave", ip="181.50.9.9")
+        self.assertEqual(resp.status_code, 200)
+
+    def test_twenty_failures_from_one_ip_block_that_ip(self):
+        for i in range(20):
+            self.assertEqual(self._login(email=f"prueba{i}@example.com").status_code, 401)
+        self.assertEqual(self._login(password="clave-buena").status_code, 429)
+        # Desde otra IP, la cuenta entra (su correo no tiene fallos).
+        self.assertEqual(self._login(password="clave-buena", ip="181.50.9.9").status_code, 200)
+
+    def test_failures_save_email_and_ip(self):
+        self._login(email=" Ana@Example.com")
+        row = LoginAttempt.objects.get()
+        self.assertEqual((row.kind, row.email, row.ip), ("login_failed", "ana@example.com", "186.83.1.2"))
+
+    @override_settings(LOGIN_FAILURE_LIMIT_EMAIL=0, LOGIN_FAILURE_LIMIT_IP=0)
+    def test_zero_turns_the_limit_off(self):
+        self._fail(25)
+        self.assertEqual(self._login(password="clave-buena").status_code, 200)
+
+    def test_without_email_only_the_ip_counts(self):
+        for _ in range(6):
+            self.assertEqual(APIClient().post("/api/v1/auth/login/", {"password": "x"}, format="json",
+                                              HTTP_X_VERCEL_FORWARDED_FOR="186.83.1.2").status_code, 401)
