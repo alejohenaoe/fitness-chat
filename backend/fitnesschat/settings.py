@@ -114,6 +114,8 @@ AI_LIMIT_EXEMPT_USER_IDS = config("AI_LIMIT_EXEMPT_USER_IDS", cast=Csv(int), def
 LOGIN_FAILURE_LIMIT_EMAIL = config("LOGIN_FAILURE_LIMIT_EMAIL", cast=int, default=5)
 LOGIN_FAILURE_LIMIT_IP = config("LOGIN_FAILURE_LIMIT_IP", cast=int, default=20)
 LOGIN_FAILURE_WINDOW_MINUTES = config("LOGIN_FAILURE_WINDOW_MINUTES", cast=int, default=15)
+# Cuentas nuevas por IP en 24 horas (para que no se salten los topes de la IA). 0 = sin límite.
+REGISTER_LIMIT_IP = config("REGISTER_LIMIT_IP", cast=int, default=5)
 # Largo máximo de un mensaje del chat (el más largo real: 427 caracteres).
 CHAT_MESSAGE_MAX_CHARS = config("CHAT_MESSAGE_MAX_CHARS", cast=int, default=1000)
 

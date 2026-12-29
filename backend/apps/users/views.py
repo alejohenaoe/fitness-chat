@@ -8,7 +8,10 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import UserProfile
-from .throttle import LOCKOUT_MESSAGE, clear_login_failures, client_ip, login_blocked, record_login_failure
+from .throttle import (
+    LOCKOUT_MESSAGE, REGISTER_LIMIT_MESSAGE, clear_login_failures, client_ip, login_blocked, record_login_failure,
+    record_registration, register_blocked,
+)
 from .serializers import RegisterSerializer, UserSerializer, UserProfileSerializer
 from apps.nutrition.models import MealLog
 from apps.exercise.models import ExerciseLog
@@ -25,9 +28,13 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        ip = client_ip(request)
+        if register_blocked(ip):
+            return Response({"detail": REGISTER_LIMIT_MESSAGE}, status=429)
         s = RegisterSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         user = s.save()
+        record_registration(user.email, ip)
         refresh = RefreshToken.for_user(user)  # type: ignore
         return Response({
             "user": UserSerializer(user).data,

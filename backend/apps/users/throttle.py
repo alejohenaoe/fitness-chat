@@ -16,6 +16,7 @@ from .models import LoginAttempt
 RETENTION = timedelta(days=1)
 
 LOCKOUT_MESSAGE = "Demasiados intentos. Espera 15 minutos e intenta de nuevo."
+REGISTER_LIMIT_MESSAGE = "Se crearon demasiadas cuentas desde esta conexión. Intenta de nuevo mañana."
 
 
 def client_ip(request) -> str | None:
@@ -78,3 +79,19 @@ def record_login_failure(email, ip: str | None) -> None:
 def clear_login_failures(email) -> None:
     """Un acierto borra los fallos de ese correo (L1)."""
     LoginAttempt.objects.filter(kind="login_failed", email=normalize_email(email)).delete()
+
+
+# ── Registro (L5) ────────────────────────────────────────────────────────────
+
+def register_blocked(ip: str | None, now=None) -> bool:
+    """¿Esta IP ya creó el máximo de cuentas en las últimas 24 horas? Así no se saltan los topes diarios de la IA
+    creando cuentas en serie. Sin IP o con el límite en 0, no se limita."""
+    limit = settings.REGISTER_LIMIT_IP
+    if limit <= 0 or not ip:
+        return False
+    since = (now or timezone.now()) - RETENTION
+    return LoginAttempt.objects.filter(kind="register", ip=ip, created_at__gte=since).count() >= limit
+
+
+def record_registration(email, ip: str | None) -> None:
+    record_attempt("register", email, ip)

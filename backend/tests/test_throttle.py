@@ -6,7 +6,9 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.users.models import LoginAttempt
-from apps.users.throttle import LOCKOUT_MESSAGE, client_ip, normalize_email, prune, record_attempt
+from apps.users.throttle import (
+    LOCKOUT_MESSAGE, REGISTER_LIMIT_MESSAGE, client_ip, normalize_email, prune, record_attempt,
+)
 from .helpers import make_user
 
 
@@ -240,3 +242,55 @@ class AdminLoginLimitTests(TestCase):
                              HTTP_X_VERCEL_FORWARDED_FOR="186.83.1.2")
         self._admin_login(username="otro")
         self.assertContains(self._admin_login(password="clave-admin"), LOCKOUT_MESSAGE)
+
+
+
+@override_settings(REGISTER_LIMIT_IP=5)
+class RegisterLimitTests(TestCase):
+    """L.4: máximo 5 cuentas nuevas por IP en 24 horas (L5)."""
+
+    def _register(self, i, ip="186.83.1.2", **extra):
+        return APIClient().post("/api/v1/auth/register/", {"name": "Prueba", "email": f"cuenta{i}@example.com",
+                                                          "password": "clave-segura", **extra},
+                                format="json", HTTP_X_VERCEL_FORWARDED_FOR=ip)
+
+    def test_five_accounts_are_allowed_and_the_sixth_is_not(self):
+        from django.contrib.auth.models import User
+        for i in range(5):
+            self.assertEqual(self._register(i).status_code, 200)
+        resp = self._register(5)
+        self.assertEqual(resp.status_code, 429)
+        self.assertEqual(resp.json(), {"detail": REGISTER_LIMIT_MESSAGE})
+        self.assertFalse(User.objects.filter(username="cuenta5@example.com").exists())
+
+    def test_saves_email_and_ip_of_each_new_account(self):
+        self._register(0)
+        row = LoginAttempt.objects.get()
+        self.assertEqual((row.kind, row.email, row.ip), ("register", "cuenta0@example.com", "186.83.1.2"))
+
+    def test_failed_registrations_do_not_count(self):
+        for i in range(8):
+            self.assertEqual(self._register(i, name="").status_code, 400)
+        self.assertEqual(self._register(99).status_code, 200)
+
+    def test_another_ip_can_still_register(self):
+        for i in range(5):
+            self._register(i)
+        self.assertEqual(self._register(5, ip="181.50.9.9").status_code, 200)
+
+    def test_the_limit_resets_after_24_hours(self):
+        for i in range(5):
+            self._register(i)
+        LoginAttempt.objects.update(created_at=timezone.now() - timedelta(hours=24, minutes=1))
+        self.assertEqual(self._register(5).status_code, 200)
+
+    def test_login_failures_do_not_count_as_accounts(self):
+        for i in range(10):
+            APIClient().post("/api/v1/auth/login/", {"email": f"x{i}@example.com", "password": "x"}, format="json",
+                             HTTP_X_VERCEL_FORWARDED_FOR="186.83.1.2")
+        self.assertEqual(self._register(0).status_code, 200)
+
+    @override_settings(REGISTER_LIMIT_IP=0)
+    def test_zero_turns_the_limit_off(self):
+        for i in range(7):
+            self.assertEqual(self._register(i).status_code, 200)
