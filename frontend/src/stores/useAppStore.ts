@@ -14,6 +14,8 @@ interface AppStore {
   logout: () => void;
   initAuth: () => Promise<void>;
   loadTodayData: () => Promise<void>;
+  /** Se están pidiendo los datos de hoy (Capi: sin datos todavía, la meta no está cumplida). */
+  todayLoading: boolean;
 
   // Chat de hoy (los días anteriores se ven en Diario)
   currentSessionMessages: ChatMessage[];
@@ -84,11 +86,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({
       user: null, token: null, refresh: null,
       currentSessionMessages: [],
-      todayMeals: [], todayExercises: [],
+      todayMeals: [], todayExercises: [], todayLoading: true,
     });
   },
 
+  todayLoading: true,
   loadTodayData: async () => {
+    set({ todayLoading: true });
     try {
       const [sessionRes, meals, exercises, dashboard] = await Promise.allSettled([
         api.get('/chat/sessions/today/'),
@@ -132,6 +136,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
     } catch {
       // silent fail
+    } finally {
+      set({ todayLoading: false });
     }
   },
 

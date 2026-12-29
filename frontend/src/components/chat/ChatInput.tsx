@@ -4,6 +4,7 @@ import api from '../../services/api';
 import { useVoiceRecorder, MAX_RECORDING_SECONDS, type VoiceError } from '../../hooks/useVoiceRecorder';
 import type { InputMode } from './constants';
 import { PLACEHOLDERS } from './constants';
+import { useCapi } from '../../stores/useCapi';
 import { AlertIcon, CameraIcon, CheckIcon, CloseIcon, MicIcon, PencilIcon, SendIcon } from './icons';
 
 const VOICE_ERRORS: Record<VoiceError, string> = {
@@ -49,6 +50,7 @@ export const ChatInput = ({
 
   const transcribe = async (audio: Blob) => {
     setTranscribing(true);
+    useCapi.getState().setTranscribing(true);
     try {
       const form = new FormData();
       form.append('audio', audio, audioFileName(audio.type));
@@ -63,12 +65,27 @@ export const ChatInput = ({
     } catch (e) {
       const status = (e as AxiosError)?.response?.status;
       voice.setError(status === 422 ? 'empty' : status === 429 ? 'limit' : 'failed');
+      // "No se escuchó nada" no es un fallo; el límite y los errores sí preocupan a Capi.
+      if (status !== 422) useCapi.getState().reportError();
     } finally {
       setTranscribing(false);
+      useCapi.getState().setTranscribing(false);
     }
   };
 
   const voice = useVoiceRecorder(transcribe);
+
+  // Capi escucha mientras se graba.
+  useEffect(() => {
+    useCapi.getState().setRecording(voice.recording);
+  }, [voice.recording]);
+  useEffect(
+    () => () => {
+      useCapi.getState().setRecording(false);
+      useCapi.getState().setTranscribing(false);
+    },
+    [],
+  );
 
   // El campo crece con el texto (p. ej. una nota de voz larga) hasta unas 5 líneas.
   useLayoutEffect(() => {
