@@ -179,3 +179,64 @@ class LoginLimitTests(TestCase):
         for _ in range(6):
             self.assertEqual(APIClient().post("/api/v1/auth/login/", {"password": "x"}, format="json",
                                               HTTP_X_VERCEL_FORWARDED_FOR="186.83.1.2").status_code, 401)
+
+
+@override_settings(LOGIN_FAILURE_LIMIT_EMAIL=5, LOGIN_FAILURE_LIMIT_IP=20, LOGIN_FAILURE_WINDOW_MINUTES=15)
+class AdminLoginLimitTests(TestCase):
+    """L.3: el panel de administración usa el mismo contador (L4)."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        User.objects.create_superuser("admin", "admin@example.com", "clave-admin")
+
+    def _admin_login(self, password="mala", username="admin", ip="186.83.1.2"):
+        from django.test import Client
+        return Client().post("/admin/login/?next=/admin/", {"username": username, "password": password},
+                             HTTP_X_VERCEL_FORWARDED_FOR=ip)
+
+    def test_right_password_still_works(self):
+        resp = self._admin_login(password="clave-admin")
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp["Location"], "/admin/")
+
+    def test_wrong_password_shows_the_usual_error_and_counts(self):
+        resp = self._admin_login()
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, LOCKOUT_MESSAGE)
+        self.assertEqual(LoginAttempt.objects.get().email, "admin")
+
+    def test_five_failures_block_even_the_right_password(self):
+        for _ in range(5):
+            self._admin_login()
+        resp = self._admin_login(password="clave-admin")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, LOCKOUT_MESSAGE)
+        self.assertNotIn("_auth_user_id", resp.wsgi_request.session)
+        self.assertEqual(LoginAttempt.objects.count(), 5)
+
+    def test_a_real_login_clears_the_failures(self):
+        for _ in range(4):
+            self._admin_login()
+        self.assertEqual(self._admin_login(password="clave-admin").status_code, 302)
+        self.assertEqual(LoginAttempt.objects.count(), 0)
+
+    def test_an_empty_password_does_not_clear_the_failures(self):
+        for _ in range(4):
+            self._admin_login()
+        self._admin_login(password="")
+        self.assertEqual(LoginAttempt.objects.count(), 4)
+        self._admin_login()
+        self.assertContains(self._admin_login(password="clave-admin"), LOCKOUT_MESSAGE)
+
+    def test_a_user_without_admin_access_counts_as_a_failure(self):
+        make_user(email="ana@example.com", password="clave-buena")
+        resp = self._admin_login(username="ana@example.com", password="clave-buena")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(LoginAttempt.objects.get().email, "ana@example.com")
+
+    def test_api_and_admin_share_the_ip_counter(self):
+        for i in range(19):
+            APIClient().post("/api/v1/auth/login/", {"email": f"p{i}@example.com", "password": "x"}, format="json",
+                             HTTP_X_VERCEL_FORWARDED_FOR="186.83.1.2")
+        self._admin_login(username="otro")
+        self.assertContains(self._admin_login(password="clave-admin"), LOCKOUT_MESSAGE)
