@@ -18,8 +18,9 @@ export const MainLayout = () => {
   }, []);
 
   return (
+    // overflow-clip: la página nunca hace scroll; cada sección tiene el suyo (el de <main> o el del chat).
     <div
-      className="relative flex flex-col bg-paper text-ink lg:flex-row"
+      className="relative flex flex-col overflow-clip bg-paper text-ink lg:flex-row"
       style={{ height: 'var(--app-height, 100dvh)' }}
     >
       {/* Barra lateral: solo escritorio */}
@@ -46,7 +47,9 @@ export const MainLayout = () => {
         </nav>
       </aside>
 
-      <main className="min-h-0 flex-1 overflow-y-auto pt-[env(safe-area-inset-top)] lg:pt-0">
+      {/* relative: lo que va en posición absoluta (p. ej. los textos para lector de pantalla de los
+          recibos) se ubica dentro de <main> y no alarga la página (scroll infinito en la barra lateral). */}
+      <main className="relative min-h-0 flex-1 overflow-y-auto pt-[env(safe-area-inset-top)] lg:pt-0">
         <Outlet />
       </main>
 
