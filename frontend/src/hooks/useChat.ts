@@ -1,7 +1,9 @@
 import { useAppStore } from '../stores/useAppStore';
 import api from '../services/api';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCapi } from '../stores/useCapi';
+import { leadMsFor, selectGordo, selectMetaShownToday, useCapi } from '../stores/useCapi';
+import { celebrationFor } from '../utils/capiCelebration';
+import { targetsOf } from '../utils/targets';
 
 // Vercel limita el cuerpo de la petición a ~4.5 MB: reducir la foto antes de subirla
 const compressImage = async (file: File, maxSide = 1600): Promise<Blob> => {
@@ -25,12 +27,31 @@ export const useChat = () => {
   const queryClient = useQueryClient();
 
   const applyResponse = (idx: number, data: any) => {
+    // Cómo estaba el día antes de este registro (para la celebración de Capi).
+    const prev = useAppStore.getState();
+    const before = { consumed: prev.dailyProgress.caloriesConsumed, burned: prev.dailyProgress.caloriesBurned };
+    const hadRowsToday = prev.todayMeals.length + prev.todayExercises.length > 0;
     if (data.user_message) updateMessage(idx, data.user_message);
     addMessage(data.assistant_message);
     // Registros nuevos: foods_logged / exercises_logged (extracted_data también trae lo corregido, y eso
     // no es un registro nuevo). Capi salta de alegría. En la web no vibra.
-    const logged = (data.foods_logged?.length ?? 0) + (data.exercises_logged?.length ?? 0);
-    if (logged > 0) useCapi.getState().play('feliz');
+    const foodsNew = data.foods_logged?.length ?? 0;
+    const exercisesNew = data.exercises_logged?.length ?? 0;
+    if (foodsNew + exercisesNew > 0) {
+      const capi = useCapi.getState();
+      capi.play('feliz');
+      // Comer, anotar o correr y la celebración (reglas en utils/capiCelebration.ts).
+      const plan = celebrationFor({
+        foodsNew,
+        exercisesNew,
+        before,
+        after: { consumed: data.daily_update.calories_consumed, burned: data.daily_update.calories_burned },
+        target: targetsOf(prev.user?.profile).kcal,
+        hadRowsToday,
+        metaShownToday: selectMetaShownToday(capi),
+      });
+      capi.celebrate(plan, leadMsFor(selectGordo(capi)));
+    }
     // La IA falló o llegó al límite de Groq: el servidor responde, pero marca el mensaje.
     if (data.assistant_message?.extracted_data?.ai_error) useCapi.getState().reportError();
     const d = data.daily_update;

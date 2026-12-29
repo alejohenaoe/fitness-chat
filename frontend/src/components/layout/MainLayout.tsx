@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { NAV_ITEMS } from '../../constants/navigation';
 import { Wordmark } from '../brand/Logo';
 import { CapiTabSlot, TAB_BAR_ROW, useSyncGordito } from '../capi/CapiCompanion';
+import { CapiLeadAndCelebration } from '../capi/CapiMoments';
 import { useAppStore } from '../../stores/useAppStore';
 import { useCapi } from '../../stores/useCapi';
 import { useCapiPrefs } from '../../stores/useCapiPrefs';
@@ -131,6 +132,8 @@ export const MainLayout = () => {
         ))}
       </nav>
 
+      {/* Comer, anotar, correr y la celebración grande, encima de todo (también de la barra). */}
+      <CapiLeadAndCelebration />
     </div>
   );
 };

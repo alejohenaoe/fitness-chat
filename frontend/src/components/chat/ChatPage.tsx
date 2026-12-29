@@ -5,6 +5,7 @@ import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import { DayScore } from './DayScore';
 import { TypingIndicator } from './TypingIndicator';
+import { CapiPill } from '../capi/CapiMoments';
 import { formatDayLabel } from '../../utils/format';
 import { targetsOf } from '../../utils/targets';
 import { remainingByMessage } from '../../utils/remaining';
@@ -54,7 +55,9 @@ export const ChatPage = () => {
       </div>
 
       {/* Campo de escritura: ocupa su propio espacio, no tapa los mensajes */}
-      <div className="flex-none border-t border-line bg-paper px-2.5 pb-2 pt-2">
+      <div className="relative flex-none border-t border-line bg-paper px-2.5 pb-2 pt-2">
+        {/* Celebración pequeña de Capi, justo encima del campo. */}
+        <CapiPill />
         <div className="mx-auto max-w-3xl">
           <ChatInput
             onSend={(value) => sendMessage(value, inputMode)}
